@@ -1,12 +1,10 @@
-const path = require('path');
-
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
   compress: true,
   poweredByHeader: false,
   turbopack: {
-    root: path.resolve(__dirname, '..'),
+    root: __dirname,
   },
   images: {
     formats: ['image/avif', 'image/webp'],
@@ -30,13 +28,17 @@ const nextConfig = {
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
         ],
       },
-      {
-        // Cache static assets aggressively — Next.js content-hashes them
-        source: '/_next/static/:path*',
-        headers: [
-          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
-        ],
-      },
+      ...(process.env.NODE_ENV === 'production'
+        ? [
+            {
+              // Cache static assets aggressively — Next.js content-hashes them in production
+              source: '/_next/static/:path*',
+              headers: [
+                { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+              ],
+            },
+          ]
+        : []),
       {
         // Cache fonts for a year
         source: '/fonts/:path*',

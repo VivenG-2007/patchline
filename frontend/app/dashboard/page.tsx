@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { Sparkles, RefreshCw, ScanSearch } from 'lucide-react';
+import { ScanSearch } from 'lucide-react';
 import ProtectedShell from '@/components/ProtectedShell';
 import EmptyState from '@/components/ui/EmptyState';
 import DashboardSkeleton from '@/components/DashboardSkeleton';
@@ -17,27 +17,27 @@ import { mainApi } from '@/lib/api';
 // Heavy chart components — lazy-loaded after first paint (recharts tree-shaking)
 const SeverityDistributionChart = dynamic(
   () => import('@/components/dashboard/SeverityDistributionChart'),
-  { ssr: false, loading: () => <div className="h-56 rounded-xl bg-bg-subtle/60 animate-pulse" /> }
+  { ssr: false, loading: () => <div className="h-56 rounded-lg bg-surface-container border border-outline animate-pulse" /> }
 );
 const ScanTrendsChart = dynamic(
   () => import('@/components/dashboard/ScanTrendsChart'),
-  { ssr: false, loading: () => <div className="h-56 rounded-xl bg-bg-subtle/60 animate-pulse" /> }
+  { ssr: false, loading: () => <div className="h-56 rounded-lg bg-surface-container border border-outline animate-pulse" /> }
 );
 const VulnHeatmap = dynamic(
   () => import('@/components/dashboard/VulnHeatmap'),
-  { ssr: false, loading: () => <div className="h-48 rounded-xl bg-bg-subtle/60 animate-pulse" /> }
+  { ssr: false, loading: () => <div className="h-48 rounded-lg bg-surface-container border border-outline animate-pulse" /> }
 );
 const AIFixEngine = dynamic(
   () => import('@/components/dashboard/AIFixEngine'),
-  { ssr: false, loading: () => <div className="h-40 rounded-xl bg-bg-subtle/60 animate-pulse" /> }
+  { ssr: false, loading: () => <div className="h-40 rounded-lg bg-surface-container border border-outline animate-pulse" /> }
 );
 const RepoAtRisk = dynamic(
   () => import('@/components/dashboard/RepoAtRisk'),
-  { ssr: false, loading: () => <div className="h-40 rounded-xl bg-bg-subtle/60 animate-pulse" /> }
+  { ssr: false, loading: () => <div className="h-40 rounded-lg bg-surface-container border border-outline animate-pulse" /> }
 );
 const SecurityRadar = dynamic(
   () => import('@/components/dashboard/SecurityRadar'),
-  { ssr: false, loading: () => <div className="h-48 rounded-xl bg-bg-subtle/60 animate-pulse" /> }
+  { ssr: false, loading: () => <div className="h-48 rounded-lg bg-surface-container border border-outline animate-pulse" /> }
 );
 
 interface DashboardStats {
@@ -57,6 +57,9 @@ interface DashboardStats {
     fixesVerified: number;
     prsCreated: number;
     verificationRate: number;
+    featherlessCount?: number;
+    fallbackCount?: number;
+    fallbackModel?: string;
   };
   vulnHeatmap?: { type: string; weeks: number[] }[];
   reposAtRisk?: { name: string; critical: number; high: number; medium: number; low: number; total: number }[];
@@ -164,125 +167,141 @@ export default function DashboardPage() {
 
   return (
     <ProtectedShell>
-      {/* ── Page header ── */}
-      <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
-        <div>
-          <div
-            className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-widest mb-1.5"
-            style={{ color: 'var(--primary)' }}
-          >
-            <span className="w-1.5 h-1.5 rounded-full pulse-dot inline-block" style={{ background: 'var(--primary)' }} />
-            Security Control Center {stats?.isElasticActive && '· Elastic Engine'}
-          </div>
-          <h1 className="font-sans font-bold text-[22px] leading-tight" style={{ color: 'var(--foreground)' }}>
-            Security Overview
-          </h1>
-          <p className="text-[12px] mt-0.5" style={{ color: 'var(--muted)' }}>
-            Real-time multi-repo telemetry, deterministic SAST &amp; AI remediation
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => load(true)}
-            disabled={refreshing}
-            className="pl-btn-secondary"
-            title="Refresh dashboard"
-          >
-            <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} style={{ color: 'var(--primary)' }} />
-            {refreshing ? 'Syncing…' : 'Sync'}
-          </button>
-
-          <Link href="/scanner">
-            <button
-              type="button"
-              className="pl-btn-primary group"
-            >
-              <Sparkles
-                size={14}
-                className="transition-transform group-hover:rotate-12"
-              />
-              Launch Security Scan
-            </button>
-          </Link>
-        </div>
-      </div>
-
-      {error && (
-        <ErrorBanner message={error} category="GATEWAY" onRetry={() => load()} className="mb-5" />
-      )}
-
-      {loading ? (
-        <DashboardSkeleton />
-      ) : !stats ? (
-        <EmptyState
-          icon={ScanSearch}
-          title="No telemetry available"
-          description="Connect your GitHub organization or run a live scan to initialize your security telemetry."
-          action={
-            <Link href="/scanner" className="text-[13px] font-mono hover:underline mt-2 inline-block" style={{ color: 'var(--primary)' }}>
-              Launch first scan →
-            </Link>
-          }
-        />
-      ) : (
-        <div className="space-y-4">
-
-          {/* ── Row 1: KPI metrics ── */}
-          <DashboardMetrics
-            kpis={stats.kpis}
-            severityBreakdown={stats.severityBreakdown}
-            activePipelineCount={stats.kpis.connectedRepos.value > 0 ? 1 : 0}
-            clearanceRate={stats.kpis.connectedRepos.value > 0 ? 100 : 0}
-          />
-
-          {/* ── Row 2: Hero chart (2/3) + Severity donut (1/3) ── */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <div className="lg:col-span-2">
-              <ScanTrendsChart
-                data={stats.riskScoreSeries}
-                title="Security Activity"
-                subtitle="Open and resolved exposures overtime"
-              />
+      <div className="flex flex-col gap-gutter-lg">
+        {/* ── Section 1: Security Overview ── */}
+        <section aria-labelledby="section-overview-title" className="flex flex-col gap-gutter-md">
+          {/* Page Header */}
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-gutter-md">
+            <div className="flex flex-col gap-gutter-xs">
+              <div className="flex items-center gap-gutter-xs">
+                <span className="w-1.5 h-1.5 rounded-full bg-accent pulse-dot shrink-0" aria-hidden="true" />
+                <span className="font-label text-label-sm uppercase tracking-wider text-soft-accent">
+                  SECURITY CONTROL CENTER{stats?.isElasticActive ? ' · ELASTIC ENGINE' : ''}
+                </span>
+              </div>
+              <h1 id="section-overview-title" className="font-headline text-headline-lg text-on-surface">
+                Security Overview
+              </h1>
+              <p className="font-body text-body-md text-on-surface-variant">
+                Real-time multi-repo telemetry, deterministic SAST &amp; AI remediation
+              </p>
             </div>
-            <div>
-              <SeverityDistributionChart
-                critical={stats.severityBreakdown.critical}
-                high={stats.severityBreakdown.high}
-                medium={stats.severityBreakdown.medium}
-                low={stats.severityBreakdown.low ?? 0}
-                globalRiskScore={stats.globalRiskScore}
-              />
+
+            <div className="flex items-center gap-gutter-sm shrink-0">
+              <button
+                type="button"
+                onClick={() => load(true)}
+                disabled={refreshing}
+                title="Refresh dashboard"
+                className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-DEFAULT bg-surface-container border border-outline text-on-surface hover:bg-surface-container-high hover:border-accent transition-colors duration-state-change ease-state-change disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <span
+                  className={`material-symbols-outlined text-body-md text-on-surface-variant ${refreshing ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                >
+                  sync
+                </span>
+                <span className="font-body text-label-lg">{refreshing ? 'Syncing…' : 'Sync'}</span>
+              </button>
+
+              <Link
+                href="/scanner"
+                className="dash-btn-primary group inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-DEFAULT focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+              >
+                <span
+                  className="material-symbols-outlined text-body-md transition-transform group-hover:rotate-12"
+                  aria-hidden="true"
+                >
+                  auto_awesome
+                </span>
+                <span className="font-body text-label-lg">Launch Security Scan</span>
+              </Link>
             </div>
           </div>
 
-          {/* ── Row 3: Vuln heatmap (1/2) + AI Fix engine (1/2) ── */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <VulnHeatmap data={stats.vulnHeatmap} />
-            <AIFixEngine data={stats.aiFixEngine} />
-          </div>
+          {error && (
+            <ErrorBanner message={error} category="GATEWAY" onRetry={() => load()} />
+          )}
 
-          {/* ── Row 4: Repos at risk (1/2) + Security radar (1/2) ── */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <RepoAtRisk repos={stats.reposAtRisk} />
-            <SecurityRadar data={stats.securityRadar} />
-          </div>
-
-          {/* ── Row 5: Filters & Recent scans table ── */}
-          <div className="space-y-3">
-            <DashboardFilters
-              filters={filters}
-              onFilterChange={setFilters}
-              onReset={() => setFilters(DEFAULT_FILTERS)}
-              totalCount={stats.repoHealth.length}
-              filteredCount={filteredRepos.length}
+          {loading ? (
+            <DashboardSkeleton />
+          ) : !stats ? (
+            <EmptyState
+              icon={ScanSearch}
+              title="No telemetry available"
+              description="Connect your GitHub organization or run a live scan to initialize your security telemetry."
+              action={
+                <Link
+                  href="/scanner"
+                  className="text-body-md font-label text-accent hover:underline mt-2 inline-block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
+                >
+                  Launch first scan →
+                </Link>
+              }
             />
-            <RecentScansTable items={filteredRepos} pageSize={5} />
-          </div>
+          ) : (
+            <>
+              {/* 4 Stat Cards Row */}
+              <DashboardMetrics
+                kpis={stats.kpis}
+                severityBreakdown={stats.severityBreakdown}
+                activePipelineCount={stats.kpis.connectedRepos.value > 0 ? 1 : 0}
+                clearanceRate={stats.kpis.connectedRepos.value > 0 ? 100 : 0}
+                daemonHealthy={!error}
+              />
 
-        </div>
-      )}
+              {/* Two-Column Row: Security Activity (2/3) + Severity Spectrum (1/3) */}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-gutter-md items-stretch">
+                <div className="lg:col-span-2">
+                  <ScanTrendsChart
+                    data={stats.riskScoreSeries}
+                    title="Security Activity"
+                    subtitle="Open and resolved exposures overtime"
+                  />
+                </div>
+                <div className="lg:col-span-1">
+                  <SeverityDistributionChart
+                    critical={stats.severityBreakdown.critical}
+                    high={stats.severityBreakdown.high}
+                    medium={stats.severityBreakdown.medium}
+                    low={stats.severityBreakdown.low ?? 0}
+                    globalRiskScore={stats.globalRiskScore}
+                  />
+                </div>
+              </div>
+            </>
+          )}
+        </section>
+
+        {!loading && stats && (
+          <>
+            {/* ── Section 2: Telemetry & AI Fix Engine ── */}
+            <section aria-label="Telemetry and AI Fix Engine" className="flex flex-col gap-gutter-md">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md items-stretch">
+                <VulnHeatmap data={stats.vulnHeatmap} />
+                <AIFixEngine data={stats.aiFixEngine} />
+              </div>
+            </section>
+
+            {/* ── Section 3: Risk and Repositories ── */}
+            <section aria-label="Risk and Repositories" className="flex flex-col gap-gutter-md">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md items-stretch">
+                <RepoAtRisk repos={stats.reposAtRisk} />
+                <SecurityRadar data={stats.securityRadar} />
+              </div>
+
+              <DashboardFilters
+                filters={filters}
+                onFilterChange={setFilters}
+                onReset={() => setFilters(DEFAULT_FILTERS)}
+                totalCount={stats.repoHealth.length}
+                filteredCount={filteredRepos.length}
+              />
+              <RecentScansTable items={filteredRepos} pageSize={5} />
+            </section>
+          </>
+        )}
+      </div>
     </ProtectedShell>
   );
 }

@@ -1,7 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { Sparkles, ShieldCheck } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import ParticleRaysLoader from '@/components/auth/ParticleRaysLoader';
+import ProgressDial from '@/components/onboarding/ProgressDial';
+import SetupTerminal from '@/components/onboarding/SetupTerminal';
+import SetupStatusRow from '@/components/onboarding/SetupStatusRow';
 
 interface LoadingScreenProps {
   title?: string;
@@ -12,13 +15,14 @@ interface LoadingScreenProps {
 }
 
 const DEFAULT_STEPS = [
-  'Initializing PatchLine engine…',
-  'Authenticating workspace credentials…',
-  'Connecting to Elasticsearch telemetry node…',
-  'Resolving multi-repo compliance rules…',
-  'Loading AST scanner & GPT-4.1 mini pipeline…',
-  'Workspace ready',
+  'Initializing PatchLine engine...',
+  'Authenticating workspace credentials...',
+  'Connecting to Elasticsearch telemetry node...',
+  'Resolving multi-repo compliance rules...',
+  'Loading AST scanner & GPT-4.1 mini pipeline...',
 ];
+
+const HOLD_COMPLETE_MS = 900;
 
 export default function LoadingScreen({
   title = 'Initializing Workspace…',
@@ -27,131 +31,129 @@ export default function LoadingScreen({
   durationMs = 2200,
   onComplete,
 }: LoadingScreenProps) {
+  const workSteps = useMemo(() => {
+    const cleaned = steps.filter((s) => !/^workspace ready\b/i.test(s.trim()));
+    return cleaned.length > 0 ? cleaned : DEFAULT_STEPS;
+  }, [steps]);
+
   const [progress, setProgress] = useState(0);
-  const startRef = useRef<number | null>(null);
+  const onCompleteRef = useRef(onComplete);
+  const elapsedRef = useRef(0);
+  const lastRef = useRef<number | null>(null);
+  const lastMilestoneRef = useRef(0);
   const rafRef = useRef<number | null>(null);
+  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const completedRef = useRef(false);
 
   useEffect(() => {
-    function tick(ts: number) {
-      if (startRef.current === null) startRef.current = ts;
-      const elapsed = ts - startRef.current;
-      const pct = Math.min(100, (elapsed / durationMs) * 100);
-      setProgress(pct);
-      if (pct < 100) {
-        rafRef.current = requestAnimationFrame(tick);
-      } else if (!completedRef.current) {
-        completedRef.current = true;
-        onComplete?.();
-      }
-    }
-    rafRef.current = requestAnimationFrame(tick);
-    return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    };
-  }, [durationMs, onComplete]);
+    onCompleteRef.current = onComplete;
+  }, [onComplete]);
 
-  const visibleSteps = Math.max(1, Math.ceil((progress / 100) * steps.length));
+  useEffect(() => {
+    let disposed = false;
+    const safeDuration = Math.max(100, durationMs);
+
+    const scheduleComplete = () => {
+      if (completedRef.current) return;
+      completedRef.current = true;
+      holdTimerRef.current = setTimeout(() => {
+        if (!disposed) onCompleteRef.current?.();
+      }, HOLD_COMPLETE_MS);
+    };
+
+    const tick = (now: number) => {
+      rafRef.current = null;
+      if (disposed || document.hidden) return;
+
+      const dt = lastRef.current !== null ? Math.min(100, Math.max(0, now - lastRef.current)) : 0;
+      lastRef.current = now;
+      elapsedRef.current = Math.min(safeDuration, elapsedRef.current + dt);
+
+      const pct = Math.min(100, (elapsedRef.current / safeDuration) * 100);
+      // Commit discrete milestones so the dial glides smoothly via refs without per-frame React re-renders
+      const milestone = pct >= 100 ? 100 : Math.floor(pct / 10) * 10;
+      if (milestone > lastMilestoneRef.current) {
+        lastMilestoneRef.current = milestone;
+        setProgress(milestone);
+      }
+
+      if (elapsedRef.current < safeDuration) {
+        rafRef.current = requestAnimationFrame(tick);
+      } else {
+        scheduleComplete();
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        if (rafRef.current !== null) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
+        lastRef.current = null;
+      } else if (!completedRef.current && rafRef.current === null) {
+        lastRef.current = null;
+        rafRef.current = requestAnimationFrame(tick);
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange, { passive: true });
+    if (!document.hidden && !completedRef.current) {
+      rafRef.current = requestAnimationFrame(tick);
+    }
+
+    return () => {
+      disposed = true;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      if (holdTimerRef.current !== null) {
+        clearTimeout(holdTimerRef.current);
+        holdTimerRef.current = null;
+      }
+    };
+  }, [durationMs]);
+
+  const activeStep = Math.min(
+    workSteps.length,
+    Math.max(1, Math.floor((progress / 100) * workSteps.length) + 1)
+  );
 
   return (
-    <div
-      className="min-h-screen flex items-center justify-center px-6 animate-fade-in"
-      style={{ background: '#070609' }}
-    >
-      <div className="w-full max-w-md">
-        {/* Header Logo & Title */}
-        <div className="flex flex-col items-center text-center mb-7">
-          <div
-            className="w-14 h-14 rounded-2xl flex items-center justify-center mb-4 relative"
-            style={{
-              background: '#17121D',
-              border: '1px solid #302A38',
-              boxShadow: '0 0 24px rgba(168,85,247,0.25)',
-            }}
-          >
-            {/* PatchLine ◈ symbol */}
-            <svg width="24" height="24" viewBox="0 0 18 18" fill="none">
-              <path d="M9 2L16 9L9 16L2 9L9 2Z" stroke="url(#loadLogoGrad)" strokeWidth="1.5" fill="none"/>
-              <path d="M9 5L13 9L9 13L5 9L9 5Z" fill="url(#loadLogoGrad)" opacity="0.75"/>
-              <defs>
-                <linearGradient id="loadLogoGrad" x1="2" y1="2" x2="16" y2="16">
-                  <stop offset="0%" stopColor="#A855F7"/>
-                  <stop offset="100%" stopColor="#EC4899"/>
-                </linearGradient>
-              </defs>
-            </svg>
+    <div className="auth-theme setup-theme relative min-h-[100dvh] w-full overflow-hidden bg-surface text-on-surface font-body antialiased flex flex-col">
+      <ParticleRaysLoader interactive={false} />
+
+      {/* Centered Setup Column (nudged 24px above true center on desktop) */}
+      <main className="relative z-10 flex-1 w-full flex items-center justify-center p-4 sm:p-6">
+        <div className="w-full max-w-[440px] flex flex-col items-center gap-6 md:-translate-y-6">
+          <ProgressDial value={progress} />
+
+          <div className="flex flex-col items-center gap-2 text-center">
+            <h1
+              className="font-body text-headline-lg-mobile font-bold tracking-tight text-on-surface text-balance"
+              data-design-text-token="headline-lg-mobile"
+            >
+              {title}
+            </h1>
+            <p
+              className="font-body text-body-md text-on-surface-variant text-pretty"
+              data-design-text-token="body-md"
+            >
+              {subtitle}
+            </p>
           </div>
 
-          <h1 className="font-sans font-bold text-[20px] tracking-tight" style={{ color: '#F4F1F7' }}>
-            {title}
-          </h1>
-          <p className="text-[12px] mt-1.5 max-w-sm leading-relaxed" style={{ color: '#9B93A5' }}>
-            {subtitle}
-          </p>
+          <SetupTerminal steps={workSteps} progress={progress} />
+
+          <SetupStatusRow
+            progress={progress}
+            activeStep={activeStep}
+            totalSteps={workSteps.length}
+          />
         </div>
-
-        {/* Terminal box */}
-        <div
-          className="rounded-xl overflow-hidden mb-5"
-          style={{ background: '#0E0D12', border: '1px solid #24202B', boxShadow: '0 8px 32px rgba(0,0,0,0.4)' }}
-        >
-          <div
-            className="flex items-center gap-1.5 px-3 py-2.5"
-            style={{ borderBottom: '1px solid #1B1820', background: '#121017' }}
-          >
-            <span className="w-2.5 h-2.5 rounded-full" style={{ background: '#F43F5E', opacity: 0.8 }} />
-            <span className="w-2.5 h-2.5 rounded-full" style={{ background: '#EAB308', opacity: 0.8 }} />
-            <span className="w-2.5 h-2.5 rounded-full" style={{ background: '#22C55E', opacity: 0.8 }} />
-            <span className="ml-2 text-[10px] font-mono tracking-widest uppercase" style={{ color: '#6B6373' }}>
-              PATCHLINE_INITIALIZATION
-            </span>
-          </div>
-
-          <div className="px-4 py-3.5 space-y-2 min-h-[160px] font-mono text-[11px]">
-            {steps.slice(0, visibleSteps).map((step, i) => {
-              const isLast = i === visibleSteps - 1 && progress < 100;
-              return (
-                <div key={step} className="flex items-center justify-between gap-2 animate-fade-rise-in">
-                  <span style={{ color: '#6B6373' }} className="shrink-0">
-                    [{String(i + 1).padStart(2, '0')}]
-                  </span>
-                  <span className="flex-1 truncate" style={{ color: isLast ? '#F4F1F7' : '#9B93A5' }}>
-                    {step}
-                  </span>
-                  <span className="shrink-0" style={{ color: isLast ? '#A855F7' : '#22C55E' }}>
-                    {isLast ? <span className="pulse-dot">···</span> : 'OK'}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Progress bar */}
-        <div>
-          <div
-            className="h-2 w-full rounded-full overflow-hidden"
-            style={{ background: '#121017', border: '1px solid #24202B' }}
-          >
-            <div
-              className="h-full rounded-full transition-all duration-100 ease-linear"
-              style={{
-                width: `${progress}%`,
-                background: 'linear-gradient(90deg, #A855F7, #C026D3, #EC4899)',
-                boxShadow: '0 0 12px rgba(168,85,247,0.4)',
-              }}
-            />
-          </div>
-          <div className="flex justify-between items-center mt-2">
-            <span className="text-[10px] font-mono flex items-center gap-1" style={{ color: '#A855F7' }}>
-              <Sparkles size={11} /> Loading Security Telemetry
-            </span>
-            <span className="font-mono text-[11px] font-semibold" style={{ color: '#F4F1F7' }}>
-              {Math.round(progress)}%
-            </span>
-          </div>
-        </div>
-      </div>
+      </main>
     </div>
   );
 }

@@ -8,7 +8,6 @@ import {
   PolarAngleAxis,
   ResponsiveContainer,
 } from 'recharts';
-import Card from '@/components/ui/Card';
 
 const emptySubscribe = () => () => {};
 const getSnapshot = () => true;
@@ -19,72 +18,78 @@ interface SecurityRadarProps {
 }
 
 const EMPTY_RADAR = [
-  { axis: 'Secrets',      value: 0 },
-  { axis: 'Injection',    value: 0 },
-  { axis: 'XSS',          value: 0 },
-  { axis: 'Crypto',       value: 0 },
-  { axis: 'Commands',     value: 0 },
+  { axis: 'Secrets', value: 0 },
+  { axis: 'Injection', value: 0 },
+  { axis: 'XSS', value: 0 },
+  { axis: 'Crypto', value: 0 },
+  { axis: 'Commands', value: 0 },
   { axis: 'Dependencies', value: 0 },
 ];
 
 export default function SecurityRadar({ data }: SecurityRadarProps) {
   const mounted = useSyncExternalStore(emptySubscribe, getSnapshot, getServerSnapshot);
   const radarData = data && data.length > 0 ? data : EMPTY_RADAR;
+  const allZero = radarData.every((d) => d.value === 0);
+  const ariaLabel = `Security exposure radar chart: ${radarData
+    .map((d) => `${d.axis} ${d.value}`)
+    .join(', ')}`;
 
   return (
-    <Card className="p-5">
-      <div className="flex items-center justify-between mb-3">
-        <div>
-          <h2 className="text-[13px] font-semibold" style={{ color: 'var(--foreground)' }}>
-            Security Exposure
-          </h2>
-          <p className="text-[11px]" style={{ color: 'var(--muted-2)' }}>
-            Attack surface by category
-          </p>
+    <article className="bg-surface-container border border-outline rounded-lg p-gutter-lg flex flex-col justify-between gap-gutter-md h-full">
+      <div className="flex flex-wrap items-start justify-between gap-gutter-sm">
+        <div className="flex flex-col gap-1">
+          <h2 className="font-title text-title-md text-on-surface">Security Exposure</h2>
+          <p className="font-body text-body-md text-on-surface-variant">Attack surface by category</p>
         </div>
-        <div className="flex items-center gap-1.5 text-[10px] font-mono" style={{ color: 'var(--muted-2)' }}>
-          <span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: 'rgba(168,85,247,0.35)' }} />
-          Exposure surface
-        </div>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-accent shrink-0" aria-hidden="true" />
+          <span className="font-label text-label-sm text-on-surface-variant">Exposure surface</span>
+        </span>
       </div>
 
       {!mounted ? (
-        <div className="h-52 rounded-lg skeleton-obsidian" />
+        <div className="h-56 rounded-lg skeleton-obsidian" />
       ) : (
-        <div className="h-52">
-          <ResponsiveContainer width="100%" height="100%">
-            <RadarChart data={radarData} cx="50%" cy="50%" outerRadius="72%">
-              <PolarGrid
-                stroke="rgba(168,85,247,0.12)"
-                gridType="polygon"
-              />
-              <PolarAngleAxis
-                dataKey="axis"
-                tick={{
-                  fontSize: 10,
-                  fontFamily: 'var(--font-mono)',
-                  fill: 'var(--muted)',
-                }}
-              />
-              <Radar
-                name="Exposure"
-                dataKey="value"
-                stroke="#A855F7"
-                strokeWidth={1.5}
-                fill="rgba(168,85,247,0.18)"
-                fillOpacity={1}
-                dot={{
-                  r: 3,
-                  fill: '#A855F7',
-                  stroke: '#17141C',
-                  strokeWidth: 1.5,
-                } as any}
-                activeDot={{ r: 4, fill: '#C026D3' }}
-              />
-            </RadarChart>
-          </ResponsiveContainer>
+        <div className="flex flex-col items-center gap-gutter-xs">
+          <div className="h-56 w-full max-w-[340px]" role="img" aria-label={ariaLabel}>
+            <ResponsiveContainer width="100%" height="100%">
+              <RadarChart data={radarData} cx="50%" cy="50%" outerRadius="70%">
+                <PolarGrid stroke="var(--dash-radar-grid)" gridType="polygon" />
+                <PolarAngleAxis
+                  dataKey="axis"
+                  tick={{
+                    fontSize: 11,
+                    fontFamily: 'var(--font-code)',
+                    fill: 'var(--color-on-surface-variant)',
+                  }}
+                />
+                <Radar
+                  name="Exposure"
+                  dataKey="value"
+                  stroke="var(--dash-radar-stroke)"
+                  strokeWidth={1.5}
+                  fill="var(--dash-radar-fill)"
+                  fillOpacity={1}
+                  dot={
+                    {
+                      r: 2.5,
+                      fill: 'var(--dash-radar-stroke)',
+                      stroke: 'var(--dash-radar-stroke)',
+                      strokeWidth: 0,
+                    } as any
+                  }
+                  activeDot={{ r: 4, fill: 'var(--color-primary)' }}
+                />
+              </RadarChart>
+            </ResponsiveContainer>
+          </div>
+          {allZero && (
+            <p className="font-code text-code-sm text-empty-muted">
+              No exposure detected across categories.
+            </p>
+          )}
         </div>
       )}
-    </Card>
+    </article>
   );
 }

@@ -1,29 +1,25 @@
 import type { Metadata, Viewport } from 'next';
-import { Geist, Inter, JetBrains_Mono } from 'next/font/google';
+import { Alata, Instrument_Sans, Spline_Sans_Mono } from 'next/font/google';
 import './globals.css';
 import { AuthProvider } from '@/context/AuthContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { ToastProvider } from '@/components/ToastNotification';
 
-const geist = Geist({
+const alata = Alata({
   subsets: ['latin'],
-  variable: '--font-display',
-  weight: ['500', '600', '700'],
+  variable: '--font-alata',
+  weight: '400',
   display: 'swap',
-  preload: true,
 });
-const inter = Inter({
+const instrumentSans = Instrument_Sans({
   subsets: ['latin'],
-  variable: '--font-sans',
+  variable: '--font-instrument-sans',
   display: 'swap',
-  preload: true,
 });
-const jetbrainsMono = JetBrains_Mono({
+const splineSansMono = Spline_Sans_Mono({
   subsets: ['latin'],
-  variable: '--font-mono',
-  weight: ['400', '500', '600'],
+  variable: '--font-spline-sans-mono',
   display: 'swap',
-  preload: true,
 });
 
 export const metadata: Metadata = {
@@ -44,8 +40,8 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   themeColor: [
-    { media: '(prefers-color-scheme: dark)', color: '#070609' },
-    { media: '(prefers-color-scheme: light)', color: '#F7F7F9' },
+    { media: '(prefers-color-scheme: dark)', color: '#050A1A' },
+    { media: '(prefers-color-scheme: light)', color: '#F5F8FF' },
   ],
 };
 
@@ -53,7 +49,12 @@ const THEME_INIT_SCRIPT = `(function(){try{var s=localStorage.getItem('patchline
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${geist.variable} ${inter.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning data-scroll-behavior="smooth">
+    <html
+      lang="en"
+      className={`${alata.variable} ${instrumentSans.variable} ${splineSansMono.variable}`}
+      suppressHydrationWarning
+      data-scroll-behavior="smooth"
+    >
       <head>
         {/* Anti-flicker pre-hydration script */}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
@@ -61,6 +62,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://fonts.googleapis.com" />
+        {/* Material Symbols Outlined (used by landing page) */}
+        <link
+          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"
+          rel="stylesheet"
+        />
       </head>
       <body className="antialiased min-h-screen bg-bg-base text-text-primary" suppressHydrationWarning>
         <ThemeProvider>

@@ -1,7 +1,6 @@
 'use client';
 
 import React, { createContext, useContext, useState, useCallback } from 'react';
-import { CheckCircle2, AlertCircle, AlertTriangle, Info, X } from 'lucide-react';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
@@ -77,7 +76,7 @@ function ToastContainer({
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-md w-full pointer-events-none px-4">
+    <div className="dashboard-theme fixed bottom-20 md:bottom-6 right-4 md:right-6 z-40 flex flex-col gap-gutter-sm max-w-md w-[calc(100vw-2rem)] sm:w-auto pointer-events-none">
       {toasts.map((toast) => (
         <ToastItem key={toast.id} toast={toast} onRemove={() => onRemove(toast.id)} />
       ))}
@@ -88,56 +87,50 @@ function ToastContainer({
 function ToastItem({ toast, onRemove }: { toast: Toast; onRemove: () => void }) {
   const config = {
     success: {
-      icon: CheckCircle2,
-      border: 'border-accent-emerald/40',
-      bg: 'bg-bg-card',
-      text: 'text-accent-emerald',
-      badge: 'bg-accent-emerald-soft text-accent-emerald',
+      icon: 'check_circle',
+      iconClass: 'text-success',
     },
     error: {
-      icon: AlertCircle,
-      border: 'border-accent-rose/40',
-      bg: 'bg-bg-card',
-      text: 'text-accent-rose',
-      badge: 'bg-accent-rose-soft text-accent-rose',
+      icon: 'error',
+      iconClass: 'text-error',
     },
     warning: {
-      icon: AlertTriangle,
-      border: 'border-accent-amber/40',
-      bg: 'bg-bg-card',
-      text: 'text-accent-amber',
-      badge: 'bg-accent-amber-soft text-accent-amber',
+      icon: 'warning',
+      iconClass: 'text-medium',
     },
     info: {
-      icon: Info,
-      border: 'border-accent-cyan/40',
-      bg: 'bg-bg-card',
-      text: 'text-accent-cyan',
-      badge: 'bg-accent-cyan-soft text-accent-cyan',
+      icon: 'info',
+      iconClass: 'text-accent',
     },
   }[toast.type];
 
-  const Icon = config.icon;
-
   return (
     <div
-      className={`pointer-events-auto flex items-start gap-3 p-4 rounded-xl border ${config.border} ${config.bg} shadow-2xl backdrop-blur-md animate-slide-in-right transition-all`}
-      role="alert"
+      className="pointer-events-auto stitch-toast border rounded-md px-gutter-md py-gutter-sm flex items-start gap-gutter-sm shadow-sm animate-slide-in-right transition-all"
+      role="status"
+      aria-live="polite"
     >
-      <div className={`w-8 h-8 rounded-lg ${config.badge} flex items-center justify-center shrink-0 mt-0.5`}>
-        <Icon size={16} strokeWidth={2.2} />
-      </div>
+      <span
+        className={`material-symbols-outlined text-body-md shrink-0 mt-0.5 ${config.iconClass}`}
+        aria-hidden="true"
+      >
+        {config.icon}
+      </span>
 
       <div className="flex-1 min-w-0">
-        <div className="text-sm font-semibold text-text-primary leading-snug">{toast.title}</div>
+        <div className="font-body text-body-md font-medium text-on-surface leading-snug">
+          {toast.title}
+        </div>
         {toast.message && (
-          <div className="text-xs text-text-secondary mt-1 leading-relaxed">{toast.message}</div>
+          <div className="font-body text-code-sm text-on-surface-variant mt-0.5 leading-relaxed">
+            {toast.message}
+          </div>
         )}
         {toast.action && (
           <button
             type="button"
             onClick={toast.action.onClick}
-            className="mt-2 text-xs font-mono font-medium text-accent-cyan hover:underline inline-block"
+            className="mt-1.5 font-code text-label-md text-accent hover:underline inline-block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
           >
             {toast.action.label} →
           </button>
@@ -147,10 +140,12 @@ function ToastItem({ toast, onRemove }: { toast: Toast; onRemove: () => void }) 
       <button
         type="button"
         onClick={onRemove}
-        aria-label="Close notification"
-        className="text-text-muted hover:text-text-primary transition-colors shrink-0 p-1"
+        aria-label="Dismiss notification"
+        className="text-on-surface-variant hover:text-on-surface flex items-center justify-center ml-gutter-xs transition-colors duration-state-change ease-state-change shrink-0 p-0.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
-        <X size={14} />
+        <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+          close
+        </span>
       </button>
     </div>
   );

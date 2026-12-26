@@ -3,14 +3,11 @@
 import { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { ShieldCheck, ArrowRight, Loader2, Lock, Mail, User, Eye, EyeOff, Check } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { getConnectionStatus } from '@/lib/api';
-import Alert from '@/components/ui/Alert';
-import Button from '@/components/ui/Button';
-import Card from '@/components/ui/Card';
-import ThemeToggle from '@/components/ThemeToggle';
 import { PasswordStrength } from '@/components/ui/password-strength';
+import AuthShell from '@/components/auth/AuthShell';
 
 function LoginForm() {
   const router = useRouter();
@@ -49,140 +46,206 @@ function LoginForm() {
   };
 
   return (
-    <main className="min-h-screen bg-bg-base grid-overlay flex items-center justify-center px-4 sm:px-6 relative py-12">
-      <ThemeToggle className="absolute top-6 right-6" />
+    <AuthShell mode={isRegister ? 'register' : 'login'}>
+      <section
+        aria-labelledby="auth-heading"
+        className={`auth-card w-full rounded-lg p-7 sm:p-8 transition-all duration-surface-enter ease-surface-enter ${
+          error ? 'animate-shake border-error/50' : ''
+        }`}
+      >
+        <p
+          data-design-text-token="label-sm"
+          className="auth-eyebrow font-label text-label-sm uppercase tracking-widest mb-2.5"
+        >
+          {isRegister ? 'WORKSPACE CREATION' : 'ENTERPRISE AUTHENTICATION'}
+        </p>
 
-      <div className="w-full max-w-md animate-scale-in">
-        <Link href="/" className="flex items-center gap-2.5 mb-8 w-fit group">
-          <div className="w-8 h-8 rounded-xl bg-accent-cyan-soft border border-accent-cyan/30 flex items-center justify-center text-accent-cyan shadow-sm group-hover:scale-105 transition-transform">
-            <ShieldCheck size={18} strokeWidth={2.2} />
-          </div>
-          <span className="font-display font-bold text-xl text-text-primary">
-            PatchLine <span className="text-accent-cyan font-mono text-xs">AI</span>
-          </span>
-        </Link>
+        <h1
+          id="auth-heading"
+          data-design-text-token="headline-lg-mobile"
+          className="font-headline text-headline-lg-mobile font-bold text-on-surface mb-2"
+        >
+          {isRegister ? 'Set up your workspace' : 'Log in to PatchLine'}
+        </h1>
 
-        <Card className={`p-8 shadow-2xl transition-all duration-300 ${error ? 'animate-shake border-accent-rose/40' : ''}`}>
-          <div className="mb-6">
-            <span className="font-mono text-xs tracking-wider text-accent-cyan uppercase font-semibold">
-              {isRegister ? 'Workspace Creation' : 'Enterprise Authentication'}
-            </span>
-            <h1 className="font-display text-2xl font-bold mt-1 text-text-primary">
-              {isRegister ? 'Set up your workspace' : 'Log in to PatchLine'}
-            </h1>
-            <p className="text-xs text-text-secondary mt-1">
-              Autonomous security analysis &amp; verified patch synthesis
-            </p>
-          </div>
+        <p
+          data-design-text-token="body-md"
+          className="font-body text-body-md text-on-surface-variant mb-6"
+        >
+          Autonomous security analysis &amp; verified patch synthesis
+        </p>
 
-          <form onSubmit={onSubmit} className="space-y-4">
-            {isRegister && (
-              <div className="space-y-1">
-                <label className="block text-xs font-mono text-text-muted">Full Name</label>
-                <div className="relative">
-                  <User size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted" />
-                  <input
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Jane Doe"
-                    className="w-full pl-9 pr-3.5 py-2.5 bg-bg-subtle border border-border-default focus:border-accent-cyan focus:ring-2 focus:ring-accent-cyan/20 rounded-lg text-xs font-mono text-text-primary placeholder:text-text-muted outline-none transition-all duration-200"
-                  />
-                </div>
-              </div>
-            )}
-
-            <div className="space-y-1">
-              <label className="block text-xs font-mono text-text-muted">Work Email</label>
+        <form onSubmit={onSubmit} className="space-y-4">
+          {isRegister && (
+            <div>
+              <label
+                htmlFor="full-name"
+                data-design-text-token="label-md"
+                className="block font-label text-label-md text-on-surface-variant mb-2"
+              >
+                Full Name
+              </label>
               <div className="relative">
-                <Mail size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted" />
-                <input
-                  required
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="jane@company.com"
-                  className="w-full pl-9 pr-3.5 py-2.5 bg-bg-subtle border border-border-default focus:border-accent-cyan focus:ring-2 focus:ring-accent-cyan/20 rounded-lg text-xs font-mono text-text-primary placeholder:text-text-muted outline-none transition-all duration-200"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <label className="block text-xs font-mono text-text-muted">Password (min. 8 characters)</label>
-              <div className="relative">
-                <Lock size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted" />
-                <input
-                  required
-                  type={showPassword ? 'text' : 'password'}
-                  minLength={8}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full pl-9 pr-10 py-2.5 bg-bg-subtle border border-border-default focus:border-accent-cyan focus:ring-2 focus:ring-accent-cyan/20 rounded-lg text-xs font-mono text-text-primary placeholder:text-text-muted outline-none transition-all duration-200"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary transition-colors p-1"
+                <span
+                  className="auth-input-icon material-symbols-outlined text-[18px] pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
+                  aria-hidden="true"
                 >
-                  {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
-                </button>
-              </div>
-            </div>
-
-            {/* Interactive Password Strength meter */}
-            {password.length > 0 && (
-              <div className="pt-1 pb-1">
-                <PasswordStrength
-                  value={password}
-                  showRules={isRegister}
-                  className="animate-fade-rise-in font-mono text-xs"
+                  person
+                </span>
+                <input
+                  id="full-name"
+                  name="name"
+                  type="text"
+                  autoComplete="name"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Jane Doe"
+                  className="auth-input w-full h-11 pl-10 pr-3.5 rounded-DEFAULT font-body text-body-md transition-colors duration-state-change ease-state-change"
                 />
               </div>
-            )}
+            </div>
+          )}
 
-            {error && (
-              <div className="animate-fade-rise-in">
-                <Alert tone="critical">{error}</Alert>
-              </div>
-            )}
+          <div>
+            <label
+              htmlFor="work-email"
+              data-design-text-token="label-md"
+              className="block font-label text-label-md text-on-surface-variant mb-2"
+            >
+              Work Email
+            </label>
+            <div className="relative">
+              <span
+                className="auth-input-icon material-symbols-outlined text-[18px] pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
+                aria-hidden="true"
+              >
+                mail
+              </span>
+              <input
+                id="work-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="jane@company.com"
+                className="auth-input w-full h-11 pl-10 pr-3.5 rounded-DEFAULT font-body text-body-md transition-colors duration-state-change ease-state-change"
+              />
+            </div>
+          </div>
 
-            <Button
+          <div>
+            <label
+              htmlFor="password"
+              data-design-text-token="label-md"
+              className="block font-label text-label-md text-on-surface-variant mb-2"
+            >
+              Password (min. 8 characters)
+            </label>
+            <div className="relative">
+              <span
+                className="auth-input-icon material-symbols-outlined text-[18px] pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
+                aria-hidden="true"
+              >
+                lock
+              </span>
+              <input
+                id="password"
+                name="password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete={isRegister ? 'new-password' : 'current-password'}
+                required
+                minLength={8}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className="auth-input w-full h-11 pl-10 pr-10 rounded-DEFAULT font-body text-body-md transition-colors duration-state-change ease-state-change"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
+                className="auth-pw-toggle absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-7 h-7 rounded-sm transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  {showPassword ? 'visibility_off' : 'visibility'}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* Interactive Password Strength meter */}
+          {password.length > 0 && (
+            <div className="pt-1 pb-1">
+              <PasswordStrength
+                value={password}
+                showRules={isRegister}
+                className="animate-fade-rise-in font-label text-label-sm"
+              />
+            </div>
+          )}
+
+          {error && (
+            <div
+              role="alert"
+              className="animate-fade-rise-in flex items-start gap-2 rounded-DEFAULT bg-error-container border border-error/35 px-3.5 py-2.5 font-body text-body-md text-on-error-container"
+            >
+              <span className="material-symbols-outlined text-[18px] shrink-0 mt-0.5" aria-hidden="true">
+                error
+              </span>
+              <span>{error}</span>
+            </div>
+          )}
+
+          <div className="pt-2">
+            <button
               type="submit"
               disabled={submitting || success}
-              className={`w-full py-2.5 text-xs font-mono transition-all duration-300 ${
-                success ? 'bg-accent-emerald text-white animate-pulse-success' : ''
+              data-design-text-token="label-lg"
+              className={`w-full h-11 rounded-DEFAULT font-body font-semibold text-label-lg flex items-center justify-center gap-2 transition-all duration-state-change ease-state-change active:scale-[0.99] disabled:opacity-60 disabled:pointer-events-none cursor-pointer ${
+                success
+                  ? 'bg-success text-on-success animate-pulse-success focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success'
+                  : 'auth-cta-btn text-on-primary hover:brightness-110'
               }`}
             >
               {submitting ? (
-                <span className="flex items-center gap-2">
-                  <Loader2 size={14} className="animate-spin" /> Verifying…
-                </span>
+                <>
+                  <Loader2 size={16} className="animate-spin" />
+                  <span>Verifying…</span>
+                </>
               ) : success ? (
-                <span className="flex items-center gap-2 font-bold">
-                  <Check size={14} strokeWidth={3} /> Authenticated
-                </span>
+                <>
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                    check
+                  </span>
+                  <span>Authenticated</span>
+                </>
               ) : isRegister ? (
                 'Create Account & Onboard'
               ) : (
                 'Log In to Console'
               )}
-            </Button>
-          </form>
+            </button>
+          </div>
+        </form>
 
-          <p className="mt-6 text-xs text-text-muted font-mono text-center">
-            {isRegister ? 'Already have an account? ' : "Don't have an account yet? "}
-            <Link
-              href={isRegister ? '/login' : '/login?mode=register'}
-              className="text-accent-cyan hover:underline font-semibold"
-            >
-              {isRegister ? 'Sign in' : 'Create one now'}
-            </Link>
-          </p>
-        </Card>
-      </div>
-    </main>
+        <p
+          data-design-text-token="label-sm"
+          className="mt-6 text-center text-balance font-label text-label-sm text-on-surface-variant"
+        >
+          {isRegister ? 'Already have an account?' : "Don't have an account yet?"}
+          <Link
+            href={isRegister ? '/login' : '/login?mode=register'}
+            className="auth-footer-link font-medium ml-1 transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
+          >
+            {isRegister ? 'Sign in' : 'Create one now'}
+          </Link>
+        </p>
+      </section>
+    </AuthShell>
   );
 }
 

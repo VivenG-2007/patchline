@@ -1,8 +1,6 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
-import { ShieldAlert, GitPullRequest, Activity, Sparkles, TrendingDown, TrendingUp } from 'lucide-react';
-import Card from '@/components/ui/Card';
 
 interface DashboardMetricsProps {
   kpis: {
@@ -15,25 +13,43 @@ interface DashboardMetricsProps {
   activePipelineCount?: number;
   clearanceRate?: number;
   averageFixTime?: string;
+  daemonHealthy?: boolean;
 }
 
 function AnimatedNumber({ value }: { value: number }) {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    if (!ref.current) return;
+    const el = ref.current;
+    if (!el) return;
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) {
+      el.textContent = String(value);
+      return;
+    }
+
     const start = 0;
     const end = value;
     const dur = 800;
     const startTime = performance.now();
+    let rafId = 0;
+
     function step(now: number) {
       const pct = Math.min((now - startTime) / dur, 1);
       const eased = 1 - Math.pow(1 - pct, 3);
       if (ref.current) ref.current.textContent = String(Math.round(start + (end - start) * eased));
-      if (pct < 1) requestAnimationFrame(step);
+      if (pct < 1) rafId = requestAnimationFrame(step);
     }
-    requestAnimationFrame(step);
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
   }, [value]);
-  return <span ref={ref} className="count-up">{value}</span>;
+  return (
+    <span ref={ref} className="count-up tabular-nums">
+      {value}
+    </span>
+  );
 }
 
 export default function DashboardMetrics({
@@ -42,99 +58,145 @@ export default function DashboardMetrics({
   activePipelineCount = 1,
   clearanceRate = 96.2,
   averageFixTime = '1.4 min',
+  daemonHealthy = true,
 }: DashboardMetricsProps) {
-
   const cards = [
     {
-      label: 'Repositories',
+      label: 'REPOSITORIES',
       value: kpis.connectedRepos.value,
       unit: 'connected',
-      delta: kpis.connectedRepos.deltaLabel,
-      deltaUp: true,
-      icon: Activity,
-      iconBg: 'rgba(168,85,247,0.12)',
-      iconColor: '#A855F7',
-      sub: <span style={{ color: '#22C55E', fontFamily: 'var(--font-mono)', fontSize: 11 }}>
-        ↑ {clearanceRate}% clearance
-      </span>,
+      icon: 'monitoring',
+      iconWrapClass: 'bg-surface-container-high border border-outline text-accent',
+      sub: (
+        <span
+          className="font-label text-label-md tabular-nums"
+          style={{ color: clearanceRate > 0 ? 'var(--dash-ok-text)' : 'var(--color-on-surface-variant)' }}
+        >
+          ↑ {clearanceRate}% clearance
+        </span>
+      ),
       stagger: 'stagger-1',
     },
     {
-      label: 'Active Pipelines',
+      label: 'ACTIVE PIPELINES',
       value: activePipelineCount,
       unit: 'live',
-      icon: Activity,
-      iconBg: 'rgba(34,197,94,0.10)',
-      iconColor: '#22C55E',
-      sub: <span className="flex items-center gap-1.5" style={{ color: '#22C55E', fontFamily: 'var(--font-mono)', fontSize: 11 }}>
-        <span className="w-1.5 h-1.5 rounded-full bg-green-500 pulse-dot inline-block" />
-        Daemon Healthy
-      </span>,
+      icon: 'show_chart',
+      iconWrapClass: 'bg-surface-container-high border border-outline text-accent',
+      sub: daemonHealthy ? (
+        <span className="inline-flex items-center gap-gutter-xs">
+          <span
+            className="w-2 h-2 rounded-full shrink-0 pulse-dot"
+            style={{ backgroundColor: 'var(--dash-ok-dot)' }}
+            aria-hidden="true"
+          />
+          <span className="font-label text-label-md" style={{ color: 'var(--dash-ok-text)' }}>
+            Daemon Healthy
+          </span>
+        </span>
+      ) : (
+        <span className="inline-flex items-center gap-gutter-xs">
+          <span
+            className="w-2 h-2 rounded-full shrink-0"
+            style={{ backgroundColor: 'var(--dash-crit-dot)' }}
+            aria-hidden="true"
+          />
+          <span className="font-label text-label-md" style={{ color: 'var(--dash-crit-text)' }}>
+            Daemon Unhealthy
+          </span>
+        </span>
+      ),
       stagger: 'stagger-2',
     },
     {
-      label: 'Vulnerabilities',
+      label: 'VULNERABILITIES',
       value: kpis.openFindings.value,
       unit: 'open',
-      icon: ShieldAlert,
-      iconBg: 'rgba(244,63,94,0.10)',
-      iconColor: '#F43F5E',
+      icon: 'gpp_maybe',
+      iconWrapClass: 'bg-error-container border border-error/30 text-error',
       sub: (
-        <div className="flex items-center gap-2.5" style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>
-          <span style={{ color: '#F43F5E' }}>● {severityBreakdown.critical} Crit</span>
-          <span style={{ color: '#F97316' }}>● {severityBreakdown.high} High</span>
-          <span style={{ color: '#EAB308' }}>● {severityBreakdown.medium} Med</span>
+        <div className="flex flex-wrap items-center gap-gutter-sm">
+          <span className="inline-flex items-center gap-1">
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ backgroundColor: 'var(--dash-crit-dot)' }}
+              aria-hidden="true"
+            />
+            <span className="font-label text-label-md tabular-nums" style={{ color: 'var(--dash-crit-text)' }}>
+              {severityBreakdown.critical} Crit
+            </span>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ backgroundColor: 'var(--dash-high-dot)' }}
+              aria-hidden="true"
+            />
+            <span className="font-label text-label-md tabular-nums" style={{ color: 'var(--dash-high-text)' }}>
+              {severityBreakdown.high} High
+            </span>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ backgroundColor: 'var(--dash-med-dot)' }}
+              aria-hidden="true"
+            />
+            <span className="font-label text-label-md tabular-nums" style={{ color: 'var(--dash-med-text)' }}>
+              {severityBreakdown.medium} Med
+            </span>
+          </span>
         </div>
       ),
       stagger: 'stagger-3',
     },
     {
-      label: 'AI Fixes Shipped',
+      label: 'AI FIXES SHIPPED',
       value: kpis.aiFixesApplied.value,
       unit: 'PRs',
-      icon: Sparkles,
-      iconBg: 'rgba(192,38,211,0.10)',
-      iconColor: '#C026D3',
-      sub: <span style={{ color: '#A855F7', fontFamily: 'var(--font-mono)', fontSize: 11 }}>
-        ✦ {kpis.aiFixesApplied.windowLabel ?? `avg ${averageFixTime}`}
-      </span>,
+      icon: 'auto_awesome',
+      iconWrapClass: 'bg-surface-container-high border border-outline text-accent',
+      sub: (
+        <span className="inline-flex items-center gap-gutter-xs">
+          <span className="w-2 h-2 rounded-full bg-accent shrink-0" aria-hidden="true" />
+          <span className="font-label text-label-md text-accent tabular-nums">
+            {kpis.aiFixesApplied.windowLabel ?? `avg ${averageFixTime}`}
+          </span>
+        </span>
+      ),
       stagger: 'stagger-4',
     },
   ];
 
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-      {cards.map(({ label, value, unit, icon: Icon, iconBg, iconColor, sub, stagger }) => (
-        <Card
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch">
+      {cards.map(({ label, value, unit, icon, iconWrapClass, sub, stagger }) => (
+        <article
           key={label}
-          className={`p-5 group animate-fade-rise-in ${stagger}`}
+          className={`bg-surface-container border border-outline rounded-lg p-gutter-lg flex flex-col justify-between gap-gutter-md h-full group animate-fade-rise-in ${stagger}`}
         >
-          <div className="flex items-start justify-between mb-3">
-            <div
-              className="text-[11px] font-mono uppercase tracking-wider"
-              style={{ color: 'var(--muted-2)' }}
+          <div className="flex items-center justify-between gap-gutter-sm">
+            <span className="font-label text-label-sm uppercase text-on-surface-variant">{label}</span>
+            <span
+              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform ${iconWrapClass}`}
             >
-              {label}
-            </div>
-            <div
-              className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform"
-              style={{ background: iconBg, color: iconColor, border: `1px solid ${iconColor}20` }}
-            >
-              <Icon size={15} strokeWidth={1.8} />
-            </div>
+              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                {icon}
+              </span>
+            </span>
           </div>
 
-          <div className="flex items-baseline gap-1.5 mb-3">
-            <span className="font-sans font-bold text-[28px] leading-none count-up" style={{ color: 'var(--foreground)' }}>
+          <div className="flex items-baseline gap-gutter-sm min-w-0 flex-wrap">
+            <span className="font-headline text-headline-lg text-on-surface tabular-nums leading-none">
               <AnimatedNumber value={value} />
             </span>
-            <span className="text-[13px]" style={{ color: 'var(--muted)' }}>{unit}</span>
+            <span className="font-body text-body-md text-on-surface-variant">{unit}</span>
           </div>
 
-          <div className="pt-3" style={{ borderTop: '1px solid var(--border)' }}>
+          <div className="pt-gutter-sm border-t border-outline-variant flex items-center gap-gutter-xs">
             {sub}
           </div>
-        </Card>
+        </article>
       ))}
     </div>
   );

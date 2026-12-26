@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import { Search, Filter, RotateCcw, ArrowUpDown } from 'lucide-react';
 
 export interface FilterState {
   searchQuery: string;
@@ -18,21 +17,8 @@ interface DashboardFiltersProps {
   filteredCount: number;
 }
 
-const selectStyle: React.CSSProperties = {
-  appearance: 'none',
-  paddingLeft: 10,
-  paddingRight: 28,
-  paddingTop: 6,
-  paddingBottom: 6,
-  borderRadius: 9,
-  background: 'var(--surface-2)',
-  border: '1px solid var(--border-strong)',
-  color: 'var(--foreground)',
-  fontSize: 11,
-  fontFamily: 'var(--font-mono)',
-  outline: 'none',
-  cursor: 'pointer',
-};
+const selectClasses =
+  'appearance-none bg-surface-container-high border border-outline hover:border-accent rounded-DEFAULT px-gutter-md py-gutter-sm pr-9 font-label text-label-md text-on-surface cursor-pointer transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 
 export default function DashboardFilters({
   filters,
@@ -48,32 +34,32 @@ export default function DashboardFilters({
     filters.sortBy !== 'recent';
 
   return (
-    <div
-      className="p-4 rounded-xl space-y-3"
-      style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
-    >
-      <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
+    <article className="bg-surface-container border border-outline rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-gutter-sm">
         {/* Search */}
-        <div className="relative flex-1 min-w-[200px]">
-          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--muted-2)' }} />
+        <div className="flex-1 flex items-center gap-gutter-sm bg-surface border border-outline rounded-DEFAULT px-gutter-md py-gutter-sm focus-within:border-primary transition-colors duration-state-change ease-state-change">
+          <span className="material-symbols-outlined text-body-md text-on-surface-variant shrink-0" aria-hidden="true">
+            search
+          </span>
           <input
-            type="text"
+            type="search"
             value={filters.searchQuery}
             onChange={(e) => onFilterChange({ ...filters, searchQuery: e.target.value })}
-            placeholder="Search repository, branch, or vulnerability…"
-            className="pl-input w-full"
-            style={{ paddingLeft: 32, fontSize: 12 }}
+            aria-label="Search repository, branch, or vulnerability"
+            placeholder="Search repository, branch, or vulnerability..."
+            className="w-full bg-transparent border-0 p-0 text-body-md font-body text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:ring-0"
           />
         </div>
 
         {/* Dropdowns */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-gutter-sm">
           {/* Status */}
           <div className="relative">
             <select
+              aria-label="Filter by status"
               value={filters.status}
               onChange={(e) => onFilterChange({ ...filters, status: e.target.value })}
-              style={selectStyle}
+              className={selectClasses}
             >
               <option value="ALL">All Statuses</option>
               <option value="Healthy">Healthy</option>
@@ -81,15 +67,21 @@ export default function DashboardFilters({
               <option value="Review Fixes">Review Fixes</option>
               <option value="Warning">Warning</option>
             </select>
-            <Filter size={11} className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--muted-2)' }} />
+            <span
+              className="material-symbols-outlined text-body-md text-on-surface-variant absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            >
+              filter_alt
+            </span>
           </div>
 
           {/* Severity */}
           <div className="relative">
             <select
+              aria-label="Filter by severity"
               value={filters.severity}
               onChange={(e) => onFilterChange({ ...filters, severity: e.target.value })}
-              style={selectStyle}
+              className={selectClasses}
             >
               <option value="ALL">All Severities</option>
               <option value="CRITICAL">Critical</option>
@@ -97,24 +89,35 @@ export default function DashboardFilters({
               <option value="MEDIUM">Medium</option>
               <option value="LOW">Low</option>
             </select>
-            <Filter size={11} className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--muted-2)' }} />
+            <span
+              className="material-symbols-outlined text-body-md text-on-surface-variant absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            >
+              filter_alt
+            </span>
           </div>
 
           {/* Sort */}
           <div className="relative">
             <select
+              aria-label="Sort repositories"
               value={filters.sortBy}
               onChange={(e) =>
                 onFilterChange({ ...filters, sortBy: e.target.value as FilterState['sortBy'] })
               }
-              style={selectStyle}
+              className={selectClasses}
             >
               <option value="recent">Newest First (Date ↓)</option>
               <option value="oldest">Oldest First (Date ↑)</option>
               <option value="risk_desc">Risk: High → Low</option>
               <option value="findings_desc">Findings Count</option>
             </select>
-            <ArrowUpDown size={11} className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--muted-2)' }} />
+            <span
+              className="material-symbols-outlined text-body-md text-on-surface-variant absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            >
+              swap_vert
+            </span>
           </div>
 
           {/* Reset */}
@@ -123,21 +126,11 @@ export default function DashboardFilters({
               type="button"
               onClick={onReset}
               title="Reset all filters"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 5,
-                padding: '6px 10px',
-                borderRadius: 9,
-                background: 'rgba(244,63,94,0.08)',
-                border: '1px solid rgba(244,63,94,0.22)',
-                color: '#F43F5E',
-                fontSize: 11,
-                fontFamily: 'var(--font-mono)',
-                cursor: 'pointer',
-              }}
+              className="inline-flex items-center gap-1.5 px-gutter-sm py-gutter-sm rounded-DEFAULT bg-error-container border border-error/30 text-error hover:border-error font-label text-label-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
-              <RotateCcw size={11} />
+              <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                restart_alt
+              </span>
               Reset
             </button>
           )}
@@ -145,15 +138,13 @@ export default function DashboardFilters({
       </div>
 
       {/* Count */}
-      <div
-        className="flex items-center justify-between text-[11px] font-mono pt-2"
-        style={{ borderTop: '1px solid var(--border)', color: 'var(--muted-2)' }}
-      >
-        <span>
-          Showing <strong style={{ color: 'var(--foreground)' }}>{filteredCount}</strong> of {totalCount} repositories
-        </span>
-        {isFiltered && <span style={{ color: 'var(--primary)' }}>Active filters applied</span>}
+      <div className="flex flex-wrap items-center justify-between gap-2 font-code text-code-sm text-on-surface-variant tabular-nums">
+        <p>
+          Showing <strong className="text-on-surface">{filteredCount}</strong> of{' '}
+          <strong className="text-on-surface">{totalCount}</strong> repositories
+        </p>
+        {isFiltered && <span className="text-accent">Active filters applied</span>}
       </div>
-    </div>
+    </article>
   );
 }

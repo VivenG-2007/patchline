@@ -1,30 +1,6 @@
 'use client';
 
 import React, { useState } from 'react';
-import {
-  ShieldAlert,
-  ShieldCheck,
-  Code2,
-  FileCode,
-  CheckCircle2,
-  AlertTriangle,
-  Sparkles,
-  ChevronDown,
-  ChevronUp,
-  GitPullRequest,
-  ExternalLink,
-  Loader2,
-  Copy,
-  Check,
-  Lock,
-  GitBranch,
-  Cpu,
-  BrainCircuit,
-  Terminal,
-} from 'lucide-react';
-import Card from '@/components/ui/Card';
-import Badge from '@/components/ui/Badge';
-import Button from '@/components/ui/Button';
 import RagMemoryTrace, { SimilarPastFix } from '@/components/RagMemoryTrace';
 import { useToast } from '@/components/ToastNotification';
 
@@ -41,6 +17,7 @@ export interface Finding {
   category?: string;
   ruleKey?: string;
   cwe?: string;
+  evidence?: string[];
 }
 
 export interface FixStatus {
@@ -65,11 +42,32 @@ interface FindingCardProps {
   onViewDeepTimeline?: (finding: Finding) => void;
 }
 
-const SEVERITY_TONE: Record<Finding['severity'], 'critical' | 'warning' | 'info' | 'neutral'> = {
-  CRITICAL: 'critical',
-  HIGH: 'critical',
-  MEDIUM: 'warning',
-  LOW: 'info',
+const ENGINE_LABELS: Record<string, string> = {
+  semgrep: 'Semgrep AST',
+  treesitter: 'Tree-sitter AST',
+  regex: 'Regex Rule',
+};
+
+const SEVERITY_STYLE: Record<
+  Finding['severity'],
+  { pill: string; dot: string }
+> = {
+  CRITICAL: {
+    pill: 'bg-error-container border-error/40 text-on-error-container',
+    dot: 'bg-error',
+  },
+  HIGH: {
+    pill: 'bg-[var(--dash-high-bg)] border-[var(--dash-high-border)] text-high',
+    dot: 'bg-[var(--dash-high-dot)]',
+  },
+  MEDIUM: {
+    pill: 'bg-[var(--dash-medium-bg)] border-[var(--dash-medium-border)] text-medium',
+    dot: 'bg-[var(--dash-med-dot)]',
+  },
+  LOW: {
+    pill: 'bg-surface-container-high border-outline text-on-surface-variant',
+    dot: 'bg-accent',
+  },
 };
 
 export default function FindingCard({
@@ -80,7 +78,6 @@ export default function FindingCard({
   onViewDeepTimeline,
 }: FindingCardProps) {
   const [diffExpanded, setDiffExpanded] = useState(false);
-  const [ragExpanded, setRagExpanded] = useState(true);
   const [approving, setApproving] = useState(false);
   const [copiedPatch, setCopiedPatch] = useState(false);
   const { addToast } = useToast();
@@ -92,6 +89,8 @@ export default function FindingCard({
   const isNeedsReview = fixStatus?.phase === 'NEEDS_REVIEW';
   const isFailed = fixStatus?.phase === 'FAILED';
   const isSettled = isVerified || isNeedsReview || isFailed;
+
+  const sevStyle = SEVERITY_STYLE[finding.severity] || SEVERITY_STYLE.LOW;
 
   const defaultDiff =
     finding.suggestedFix ||
@@ -131,63 +130,87 @@ export default function FindingCard({
   };
 
   return (
-    <Card className="p-5 overflow-hidden transition-all border-border-default hover:border-border-hover space-y-4">
-      {/* Flaw Header */}
-      <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-        <div className="space-y-2 flex-1 min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={SEVERITY_TONE[finding.severity]} dot>
+    <article className="bg-surface-container border border-outline hover:border-primary/50 rounded-lg p-5 transition-colors duration-150 flex flex-col gap-gutter-md">
+      {/* Main Row */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-gutter-md">
+        <div className="flex flex-col gap-gutter-sm min-w-0 flex-1">
+          {/* Pills Row */}
+          <div className="flex flex-wrap items-center gap-gutter-xs">
+            <span
+              className={`inline-flex items-center gap-gutter-xs font-label text-label-sm border rounded-sm px-gutter-sm py-0.5 ${sevStyle.pill}`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${sevStyle.dot}`} aria-hidden="true" />
               {finding.severity}
-            </Badge>
-
-            <span className="font-mono text-xs text-text-muted px-2 py-0.5 rounded bg-bg-subtle border border-border-default">
-              {finding.cwe || 'CWE-89'}
             </span>
 
-            <span className="font-mono text-xs text-text-muted px-2 py-0.5 rounded bg-bg-subtle border border-border-default">
+            {finding.cwe && (
+              <span className="font-code text-code-sm bg-surface-container-high border border-outline text-on-surface-variant rounded-sm px-gutter-sm py-0.5">
+                {finding.cwe}
+              </span>
+            )}
+
+            <span className="font-code text-code-sm bg-surface-container-high border border-outline text-on-surface-variant rounded-sm px-gutter-sm py-0.5">
               ID: {finding.id}
             </span>
 
             {finding.source && (
-              <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-accent-purple-soft text-accent-purple uppercase tracking-wider font-semibold">
+              <span className="font-label text-label-sm bg-primary/15 border border-primary/50 text-soft-accent rounded-sm px-gutter-sm py-0.5 uppercase">
                 {finding.source === 'ai' ? 'AI Validated' : 'Deterministic SAST'}
               </span>
             )}
 
+            {finding.evidence &&
+              finding.evidence.map((eng) => (
+                <span
+                  key={eng}
+                  className="font-code text-code-sm bg-surface-container-high border border-outline text-on-surface-variant rounded-sm px-gutter-sm py-0.5"
+                >
+                  {ENGINE_LABELS[eng] || eng}
+                </span>
+              ))}
+
             {finding.confidence && (
-              <span className="font-mono text-[10px] text-text-muted">
-                Confidence: <strong className="text-text-primary capitalize">{finding.confidence}</strong>
+              <span className="font-code text-code-sm text-on-surface-variant">
+                Confidence: <strong className="text-on-surface capitalize">{finding.confidence}</strong>
               </span>
             )}
           </div>
 
-          <h3 className="font-display text-base font-semibold text-text-primary leading-snug">
+          <h3 className="font-body text-title-md text-on-surface font-semibold leading-snug break-words">
             {finding.title}
           </h3>
 
-          <p className="text-xs text-text-secondary leading-relaxed max-w-3xl">
+          <p className="font-body text-body-md text-on-surface-variant leading-relaxed max-w-3xl break-words">
             {finding.description}
           </p>
 
-          <div className="flex flex-wrap items-center gap-4 text-xs font-mono text-text-muted pt-1">
-            <span className="flex items-center gap-1 text-text-secondary">
-              <FileCode size={13} className="text-accent-cyan" />
-              <span className="text-text-primary font-medium">{finding.file}</span>
-              <span className="text-accent-cyan">:{finding.line}</span>
+          <div className="flex flex-wrap items-center gap-gutter-md pt-gutter-xs">
+            <span className="inline-flex items-center gap-gutter-xs font-code text-code-sm text-on-surface break-all">
+              <span
+                className="material-symbols-outlined text-body-md text-on-surface-variant shrink-0"
+                aria-hidden="true"
+              >
+                description
+              </span>
+              {finding.file} :{finding.line}
             </span>
 
             {finding.category && (
-              <span>Category: <strong className="text-text-secondary">{finding.category}</strong></span>
+              <span className="font-code text-code-sm text-on-surface-variant">
+                Category: <span className="text-on-surface">{finding.category}</span>
+              </span>
             )}
           </div>
         </div>
 
-        {/* Human Authorization Gate / Fix Status Actions */}
-        <div className="flex flex-col sm:items-end gap-2.5 shrink-0 pt-2 md:pt-0">
+        {/* Right Column: Human Gate / Fix Status */}
+        <div className="flex flex-col items-start lg:items-end gap-gutter-xs shrink-0">
           {isVerified ? (
-            <div className="flex flex-col sm:items-end gap-1.5">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent-emerald-soft text-accent-emerald border border-accent-emerald/30 font-mono text-xs font-semibold">
-                <CheckCircle2 size={14} />
+            <div className="flex flex-col items-start lg:items-end gap-1.5">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-DEFAULT bg-success-container text-on-success-container border border-success/30 font-label text-label-sm">
+                <span className="material-symbols-outlined text-body-md text-success" aria-hidden="true">
+                  check_circle
+                </span>
                 0 Regressions Certified
               </div>
               {fixStatus?.pullRequest && (
@@ -195,77 +218,87 @@ export default function FindingCard({
                   href={fixStatus.pullRequest.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs font-mono text-accent-cyan hover:underline font-bold"
+                  className="inline-flex items-center gap-1 font-code text-label-md text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
                 >
-                  <GitPullRequest size={13} />
-                  PR #{fixStatus.pullRequest.number} <ExternalLink size={11} />
+                  <span>PR #{fixStatus.pullRequest.number}</span>
+                  <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                    open_in_new
+                  </span>
                 </a>
               )}
             </div>
           ) : isNeedsReview ? (
-            <div className="flex flex-col sm:items-end gap-1.5">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent-amber-soft text-accent-amber border border-accent-amber/30 font-mono text-xs font-semibold">
-                <AlertTriangle size={14} />
+            <div className="flex flex-col items-start lg:items-end gap-1.5">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-DEFAULT bg-[var(--dash-medium-bg)] text-medium border border-[var(--dash-medium-border)] font-label text-label-sm">
+                <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                  warning
+                </span>
                 Needs Human Review
               </div>
               {!maxAttemptsReached && (
-                <Button
-                  size="sm"
-                  variant="secondary"
+                <button
+                  type="button"
                   onClick={handleApprove}
                   disabled={isFixing}
-                  className="text-xs"
+                  className="inline-flex items-center justify-center h-8 px-3 rounded-DEFAULT bg-surface-container-high border border-outline font-body text-label-md text-on-surface hover:border-accent transition-colors duration-state-change ease-state-change disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   Retry ({3 - attempts} left)
-                </Button>
+                </button>
               )}
             </div>
           ) : isFailed ? (
-            <div className="flex flex-col sm:items-end gap-1.5">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent-rose-soft text-accent-rose border border-accent-rose/30 font-mono text-xs">
-                <AlertTriangle size={14} />
+            <div className="flex flex-col items-start lg:items-end gap-1.5">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-DEFAULT bg-error-container text-on-error-container border border-error/30 font-label text-label-sm">
+                <span className="material-symbols-outlined text-body-md text-error" aria-hidden="true">
+                  error
+                </span>
                 Fix Test Failed
               </div>
               {!maxAttemptsReached && (
-                <Button
-                  size="sm"
-                  variant="secondary"
+                <button
+                  type="button"
                   onClick={handleApprove}
                   disabled={isFixing}
-                  className="text-xs"
+                  className="inline-flex items-center justify-center h-8 px-3 rounded-DEFAULT bg-surface-container-high border border-outline font-body text-label-md text-on-surface hover:border-accent transition-colors duration-state-change ease-state-change disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   Retry ({3 - attempts} left)
-                </Button>
+                </button>
               )}
             </div>
           ) : isFixing ? (
-            <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-bg-subtle border border-accent-cyan/40 text-accent-cyan font-mono text-xs">
-              <Loader2 size={14} className="animate-spin" />
+            <div className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-DEFAULT bg-surface-container-high border border-primary/50 text-accent font-code text-code-sm">
+              <span
+                className="material-symbols-outlined text-body-md motion-safe:animate-spin"
+                aria-hidden="true"
+              >
+                progress_activity
+              </span>
               <span>GPT-4.1 mini Synthesizing…</span>
             </div>
           ) : (
-            <div className="flex flex-col sm:items-end gap-1">
-              <Button
-                size="sm"
-                variant="primary"
+            <>
+              <button
+                type="button"
                 onClick={handleApprove}
                 disabled={maxAttemptsReached}
-                className="gap-1.5"
+                className="dash-btn-primary inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-DEFAULT font-body text-label-lg disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface-container"
               >
-                <Sparkles size={13} />
-                Approve &amp; Fix
-              </Button>
-              <span className="text-[10px] font-mono text-text-muted flex items-center gap-1">
-                <Lock size={10} /> Human Gate (3 attempts max)
+                <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                  auto_awesome
+                </span>
+                <span>Approve &amp; Fix</span>
+              </button>
+              <span className="font-code text-code-sm text-on-surface-variant">
+                Human Gate (3 attempts max)
               </span>
-            </div>
+            </>
           )}
 
           {onViewDeepTimeline && (
             <button
               type="button"
               onClick={() => onViewDeepTimeline(finding)}
-              className="text-xs font-mono text-accent-cyan hover:underline text-left sm:text-right"
+              className="font-code text-label-md text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
             >
               5-Stage Timeline →
             </button>
@@ -273,77 +306,103 @@ export default function FindingCard({
         </div>
       </div>
 
-      {/* ────────────────── Active Fix Details: GPT-4.1 mini Synthesis & Verification ────────────────── */}
+      {/* Active Fix Details: Synthesis, Verification & RAG Trace */}
       {(isFixing || isSettled || fixStatus?.summary || fixStatus?.fixBranch) && (
-        <div className="pt-3 border-t border-border-default space-y-3">
-          {/* GPT-4.1 mini Fix Synthesis Card */}
-          <div className="rounded-xl border border-accent-purple/30 bg-bg-subtle/70 p-3.5 space-y-2 font-mono text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-default/60 pb-2">
-              <div className="flex items-center gap-1.5 text-accent-purple font-semibold">
-                <Cpu size={14} />
-                <span>GPT-4.1 mini Patch Synthesizer</span>
-              </div>
+        <div className="pt-gutter-md border-t border-outline flex flex-col gap-3">
+          <div className="rounded-md border border-outline bg-surface-container-high p-3.5 flex flex-col gap-2 font-code text-code-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-outline">
+              <span className="inline-flex items-center gap-1.5 text-soft-accent font-semibold">
+                <span className="material-symbols-outlined text-body-md text-accent" aria-hidden="true">
+                  memory
+                </span>
+                GPT-4.1 mini Patch Synthesizer
+              </span>
               {fixStatus?.fixBranch && (
-                <div className="flex items-center gap-1 text-[11px] text-text-muted bg-bg-card px-2 py-0.5 rounded border border-border-default">
-                  <GitBranch size={11} className="text-accent-cyan" />
-                  <span className="text-text-primary">{fixStatus.fixBranch}</span>
-                </div>
+                <span className="inline-flex items-center gap-1 bg-surface-container border border-outline rounded-sm px-2 py-0.5 text-on-surface">
+                  <span className="material-symbols-outlined text-body-md text-accent" aria-hidden="true">
+                    account_tree
+                  </span>
+                  {fixStatus.fixBranch}
+                </span>
               )}
             </div>
-
-            <p className="text-text-secondary text-xs leading-relaxed">
-              {fixStatus?.summary || (isFixing ? 'Synthesizing minimal, syntax-accurate patch on isolated branch…' : 'Synthesized AST replacement query to neutralize vulnerability.')}
+            <p className="font-body text-body-md text-on-surface-variant">
+              {fixStatus?.summary ||
+                (isFixing
+                  ? 'Synthesizing minimal, syntax-accurate patch on isolated branch…'
+                  : 'Synthesized AST replacement query to neutralize vulnerability.')}
             </p>
           </div>
 
-          {/* GPT-4.1 mini Evaluated / Verification Card */}
           {(isVerified || isNeedsReview || isSettled || fixStatus?.details) && (
-            <div className={`rounded-xl border p-3.5 space-y-2 font-mono text-xs ${
-              isVerified
-                ? 'border-accent-emerald/30 bg-accent-emerald-soft/10'
-                : 'border-accent-amber/30 bg-accent-amber-soft/10'
-            }`}>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-default/60 pb-2">
-                <div className="flex items-center gap-1.5 font-semibold text-text-primary">
-                  <ShieldCheck size={14} className={isVerified ? 'text-accent-emerald' : 'text-accent-amber'} />
-                  <span>GPT-4.1 mini Evaluator &amp; AST Re-scanner</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] px-2 py-0.5 rounded bg-bg-card border border-border-default font-bold text-accent-cyan">
-                    Deterministic Rescan: Passed
+            <div
+              className={`rounded-md border p-3.5 flex flex-col gap-2 font-code text-code-sm ${
+                isVerified
+                  ? 'border-success/30 bg-success-container'
+                  : isFailed
+                    ? 'border-error/30 bg-error-container'
+                    : 'border-[var(--dash-medium-border)] bg-[var(--dash-medium-bg)]'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-outline/60">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-on-surface">
+                  <span
+                    className={`material-symbols-outlined text-body-md ${
+                      isVerified ? 'text-success' : isFailed ? 'text-error' : 'text-medium'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    verified_user
                   </span>
-                  <span className={`text-[10px] px-2 py-0.5 rounded border font-bold ${
-                    isVerified
-                      ? 'bg-accent-emerald-soft text-accent-emerald border-accent-emerald/30'
-                      : 'bg-accent-amber-soft text-accent-amber border-accent-amber/30'
-                  }`}>
-                    {isVerified ? '0 Regressions Certified' : 'Manual Review Advised'}
+                  GPT-4.1 mini Evaluator &amp; AST Re-scanner
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-label text-label-sm px-2 py-0.5 rounded-sm bg-surface-container border border-outline text-accent">
+                    Deterministic Rescan: {isVerified ? 'Passed' : 'Checked'}
+                  </span>
+                  <span
+                    className={`font-label text-label-sm px-2 py-0.5 rounded-sm border ${
+                      isVerified
+                        ? 'bg-success-container text-on-success-container border-success/30'
+                        : isFailed
+                          ? 'bg-error-container text-on-error-container border-error/30'
+                          : 'bg-[var(--dash-medium-bg)] text-medium border-[var(--dash-medium-border)]'
+                    }`}
+                  >
+                    {isVerified
+                      ? '0 Regressions Certified'
+                      : isFailed
+                        ? 'Fix Failed'
+                        : 'Manual Review Advised'}
                   </span>
                 </div>
               </div>
 
-              <div className="text-text-secondary text-xs leading-relaxed">
-                {fixStatus?.details || 'Deterministic AST re-scanner and GPT-4.1 mini code model independently verified 0 regression defects introduced in post-fix code.'}
-              </div>
+              <p className="font-body text-body-md text-on-surface-variant">
+                {fixStatus?.details ||
+                  fixStatus?.error ||
+                  'Deterministic AST re-scanner and GPT-4.1 mini code model independently verified 0 regression defects introduced in post-fix code.'}
+              </p>
 
               {fixStatus?.pullRequest && (
-                <div className="pt-1 flex items-center justify-between">
-                  <span className="text-[11px] text-text-muted">Target branch updated:</span>
+                <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-on-surface-variant">Target branch updated:</span>
                   <a
                     href={fixStatus.pullRequest.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-bold text-accent-cyan hover:underline"
+                    className="inline-flex items-center gap-1 font-code text-label-md text-accent hover:underline"
                   >
-                    <GitPullRequest size={12} />
-                    View PR #{fixStatus.pullRequest.number} on GitHub <ExternalLink size={10} />
+                    <span>View PR #{fixStatus.pullRequest.number} on GitHub</span>
+                    <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                      open_in_new
+                    </span>
                   </a>
                 </div>
               )}
             </div>
           )}
 
-          {/* RAG Memory Trace */}
           <RagMemoryTrace
             ragMemoryEnabled={ragMemoryEnabled}
             phase={fixStatus?.phase}
@@ -353,38 +412,48 @@ export default function FindingCard({
         </div>
       )}
 
-      {/* Suggested Solution & Diff Box */}
-      <div className="pt-3 border-t border-border-default">
-        <div className="flex items-center justify-between">
+      {/* Collapsible Remediation Patch Diff */}
+      <div className="pt-3 border-t border-outline">
+        <div className="flex items-center justify-between gap-2">
           <button
             type="button"
+            aria-expanded={diffExpanded}
             onClick={() => setDiffExpanded((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 text-xs font-mono text-text-secondary hover:text-text-primary transition-colors"
+            className="inline-flex items-center gap-1.5 font-code text-code-sm text-on-surface-variant hover:text-on-surface transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
           >
-            <Code2 size={13} className="text-accent-cyan" />
+            <span className="material-symbols-outlined text-body-md text-accent" aria-hidden="true">
+              code
+            </span>
             <span>Remediation Patch Diff</span>
-            {diffExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+            <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+              {diffExpanded ? 'expand_less' : 'expand_more'}
+            </span>
           </button>
 
           {diffExpanded && (
             <button
               type="button"
               onClick={copyPatch}
-              className="inline-flex items-center gap-1 text-[11px] font-mono text-accent-cyan hover:underline transition-colors"
+              className="inline-flex items-center gap-1 font-code text-code-sm text-accent hover:underline transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
             >
-              {copiedPatch ? <Check size={11} className="text-accent-emerald" /> : <Copy size={11} />}
-              {copiedPatch ? 'Copied' : 'Copy Unified Diff'}
+              <span
+                className={`material-symbols-outlined text-body-md ${copiedPatch ? 'text-success' : ''}`}
+                aria-hidden="true"
+              >
+                {copiedPatch ? 'check' : 'content_copy'}
+              </span>
+              <span>{copiedPatch ? 'Copied' : 'Copy Unified Diff'}</span>
             </button>
           )}
         </div>
 
         {diffExpanded && (
-          <div className="mt-3 rounded-xl bg-terminal-bg border border-white/10 p-4 font-mono text-xs overflow-x-auto animate-fade-rise-in">
-            <div className="text-[11px] text-terminal-muted pb-2 border-b border-white/10 mb-2 flex items-center justify-between">
+          <div className="mt-3 rounded-DEFAULT bg-surface border border-outline p-gutter-md font-code text-code-sm overflow-x-auto animate-fade-rise-in">
+            <div className="text-on-surface-variant pb-2 border-b border-outline mb-2 flex items-center justify-between gap-2">
               <span>patchline_remediation.diff</span>
-              <span className="text-accent-cyan">GPT-4.1 mini Synthesized</span>
+              <span className="text-accent">GPT-4.1 mini Synthesized</span>
             </div>
-            <pre className="text-terminal-text leading-relaxed">
+            <pre className="text-on-surface leading-relaxed">
               {defaultDiff.split('\n').map((line, idx) => {
                 const isDel = line.startsWith('-');
                 const isAdd = line.startsWith('+');
@@ -393,14 +462,14 @@ export default function FindingCard({
                 return (
                   <div
                     key={idx}
-                    className={`px-1.5 py-0.5 rounded ${
+                    className={`px-1.5 py-0.5 rounded-sm ${
                       isDel
-                        ? 'bg-accent-rose-soft/80 text-accent-rose-strong'
+                        ? 'bg-error-container text-on-error-container'
                         : isAdd
-                          ? 'bg-accent-emerald-soft/80 text-accent-emerald-strong'
+                          ? 'bg-success-container text-on-success-container'
                           : isHunk
-                            ? 'text-accent-cyan font-bold'
-                            : 'text-terminal-muted'
+                            ? 'text-accent font-semibold'
+                            : 'text-on-surface-variant'
                     }`}
                   >
                     {line}
@@ -411,6 +480,6 @@ export default function FindingCard({
           </div>
         )}
       </div>
-    </Card>
+    </article>
   );
 }

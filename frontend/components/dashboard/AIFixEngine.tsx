@@ -1,8 +1,6 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
-import Card from '@/components/ui/Card';
-import { Sparkles } from 'lucide-react';
 
 interface AIFixEngineProps {
   data?: {
@@ -10,6 +8,9 @@ interface AIFixEngineProps {
     fixesVerified?: number;
     prsCreated?: number;
     verificationRate?: number;
+    featherlessCount?: number;
+    fallbackCount?: number;
+    fallbackModel?: string;
   };
   fixesGenerated?: number;
   fixesVerified?: number;
@@ -19,17 +20,34 @@ interface AIFixEngineProps {
 function AnimatedNumber({ value, duration = 900 }: { value: number; duration?: number }) {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    if (!ref.current) return;
+    const el = ref.current;
+    if (!el) return;
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) {
+      el.textContent = String(value);
+      return;
+    }
+
     const startTime = performance.now();
+    let rafId = 0;
+
     function step(now: number) {
       const pct = Math.min((now - startTime) / duration, 1);
       const eased = 1 - Math.pow(1 - pct, 3);
       if (ref.current) ref.current.textContent = String(Math.round(value * eased));
-      if (pct < 1) requestAnimationFrame(step);
+      if (pct < 1) rafId = requestAnimationFrame(step);
     }
-    requestAnimationFrame(step);
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
   }, [value, duration]);
-  return <span ref={ref} className="count-up">0</span>;
+  return (
+    <span ref={ref} className="count-up tabular-nums">
+      {value}
+    </span>
+  );
 }
 
 export default function AIFixEngine({
@@ -42,114 +60,129 @@ export default function AIFixEngine({
   const fixesVerified = data?.fixesVerified ?? fvProp ?? 0;
   const prsCreated = data?.prsCreated ?? prProp ?? 0;
 
-  const verificationRate =
+  const rawRate =
     data?.verificationRate ??
     (fixesGenerated > 0 ? Math.round((fixesVerified / fixesGenerated) * 100) : 0);
+  const verificationRate = Number.isFinite(rawRate) ? Math.min(100, Math.max(0, rawRate)) : 0;
 
-  const circumference = 251;
+  const radius = 46;
+  const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference - (circumference * verificationRate) / 100;
 
-  const stats = [
-    { label: 'Fixes Generated',       value: fixesGenerated, color: '#A855F7' },
-    { label: 'Successfully Verified', value: fixesVerified,  color: '#22C55E' },
-    { label: 'PRs Created',           value: prsCreated,     color: '#EC4899' },
-  ];
+  const hasProviderMeta =
+    typeof data?.featherlessCount === 'number' || typeof data?.fallbackCount === 'number';
 
   return (
-    <Card className="p-5 pl-card-glow" glow>
+    <article className="bg-surface-container border border-primary rounded-lg p-gutter-lg flex flex-col justify-between gap-gutter-md h-full">
       {/* Header */}
-      <div className="flex items-center gap-2 mb-5">
-        <div
-          className="w-7 h-7 rounded-lg flex items-center justify-center"
-          style={{ background: 'rgba(192,38,211,0.12)', border: '1px solid rgba(192,38,211,0.25)' }}
-        >
-          <Sparkles size={14} style={{ color: '#C026D3' }} />
-        </div>
-        <div>
-          <h2 className="text-[13px] font-semibold leading-none" style={{ color: 'var(--foreground)' }}>
-            AI Fix Engine
-          </h2>
-          <p className="text-[10px] font-mono mt-0.5" style={{ color: '#C026D3' }}>
-            ✦ PatchLine Intelligence Telemetry
+      <div className="flex items-center gap-gutter-sm">
+        <span className="w-9 h-9 rounded-DEFAULT bg-surface-container-high border border-primary/50 flex items-center justify-center text-accent shrink-0">
+          <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+            auto_awesome
+          </span>
+        </span>
+        <div className="flex flex-col">
+          <h2 className="font-title text-title-md text-on-surface">AI Fix Engine</h2>
+          <p className="flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-accent shrink-0" aria-hidden="true" />
+            <span className="font-label text-label-sm text-accent">PatchLine Intelligence Telemetry</span>
           </p>
         </div>
       </div>
 
-      {/* Circular progress + stats */}
-      <div className="flex items-center gap-5">
-        {/* SVG ring */}
-        <div className="relative shrink-0" style={{ width: 96, height: 96 }}>
-          <svg width="96" height="96" viewBox="0 0 96 96" style={{ transform: 'rotate(-90deg)' }}>
+      {/* Ring + 3 Stat Rows */}
+      <div className="flex flex-col sm:flex-row items-center gap-gutter-lg">
+        <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
+          <svg
+            viewBox="0 0 112 112"
+            className="w-full h-full -rotate-90"
+            role="img"
+            aria-label={`${verificationRate}% Verified`}
+          >
+            <circle cx="56" cy="56" r={radius} fill="none" stroke="var(--dash-ring-track)" strokeWidth="10" />
             <circle
-              cx="48" cy="48" r="40"
+              cx="56"
+              cy="56"
+              r={radius}
               fill="none"
-              stroke="#241B2D"
-              strokeWidth="7"
-            />
-            <circle
-              cx="48" cy="48" r="40"
-              fill="none"
-              stroke="url(#ringGrad)"
-              strokeWidth="7"
+              stroke="var(--color-primary)"
+              strokeWidth="10"
               strokeLinecap="round"
               strokeDasharray={circumference}
               strokeDashoffset={dashOffset}
-              style={{
-                transition: 'stroke-dashoffset 1.2s cubic-bezier(0.4,0,0.2,1)',
-                filter: 'drop-shadow(0 0 6px rgba(168,85,247,0.5))',
-              }}
+              style={{ transition: 'stroke-dashoffset 1.2s cubic-bezier(0.4,0,0.2,1)' }}
             />
-            <defs>
-              <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor="#A855F7" />
-                <stop offset="100%" stopColor="#EC4899" />
-              </linearGradient>
-            </defs>
           </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="font-bold text-[18px] leading-none count-up" style={{ color: 'var(--foreground)' }}>
+          <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+            <span className="font-headline text-title-md text-on-surface tabular-nums leading-none">
               {verificationRate}%
             </span>
-            <span className="text-[9px] font-mono mt-0.5" style={{ color: 'var(--muted-2)' }}>
-              Verified
-            </span>
+            <span className="font-code text-code-sm text-on-surface-variant mt-1">Verified</span>
           </div>
         </div>
 
-        {/* Stats */}
-        <div className="flex-1 space-y-3">
-          {stats.map(({ label, value, color }) => (
-            <div key={label} className="flex items-center justify-between">
-              <span className="text-[11px]" style={{ color: 'var(--muted)' }}>{label}</span>
-              <span
-                className="font-mono font-semibold text-[14px] count-up"
-                style={{ color }}
-              >
-                <AnimatedNumber value={value} />
-              </span>
-            </div>
-          ))}
+        <div className="flex-1 w-full flex flex-col gap-gutter-sm">
+          <div className="flex items-center justify-between gap-gutter-sm">
+            <span className="font-body text-body-md text-on-surface-variant">Fixes Generated</span>
+            <span className="font-label text-label-lg text-accent tabular-nums">
+              <AnimatedNumber value={fixesGenerated} />
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-gutter-sm">
+            <span className="font-body text-body-md text-on-surface-variant">Successfully Verified</span>
+            <span className="font-label text-label-lg tabular-nums" style={{ color: 'var(--dash-ok-text)' }}>
+              <AnimatedNumber value={fixesVerified} />
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-gutter-sm">
+            <span className="font-body text-body-md text-on-surface-variant">PRs Created</span>
+            <span className="font-label text-label-lg text-accent tabular-nums">
+              <AnimatedNumber value={prsCreated} />
+            </span>
+          </div>
         </div>
       </div>
 
-      {/* Rate bar */}
-      <div className="mt-4 pt-4" style={{ borderTop: '1px solid var(--border)' }}>
-        <div className="flex items-center justify-between mb-1.5">
-          <span className="text-[11px] font-mono" style={{ color: 'var(--muted)' }}>Verification Rate</span>
-          <span className="text-[12px] font-mono font-semibold" style={{ color: '#22C55E' }}>
-            {verificationRate}%
-          </span>
+      {/* Verification Rate Bar */}
+      <div className="flex flex-col gap-gutter-xs">
+        <div className="flex items-center justify-between">
+          <span className="font-label text-label-md text-on-surface-variant">Verification Rate</span>
+          <span className="font-label text-label-md text-accent tabular-nums">{verificationRate}%</span>
         </div>
-        <div className="h-1.5 rounded-full overflow-hidden" style={{ background: '#241B2D' }}>
+        <div className="w-full h-1.5 bg-surface-container-high rounded-full overflow-hidden">
           <div
-            className="h-full rounded-full transition-all duration-1000"
-            style={{
-              width: `${Math.min(100, Math.max(0, verificationRate))}%`,
-              background: 'linear-gradient(90deg, #A855F7, #C026D3, #EC4899)',
-            }}
+            className="h-full bg-primary rounded-full transition-all duration-1000"
+            style={{ width: `${verificationRate}%` }}
           />
         </div>
       </div>
-    </Card>
+
+      {/* Optional Footer Row — rendered ONLY when real provider metadata is present */}
+      {hasProviderMeta && (
+        <div className="pt-gutter-sm border-t border-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm">
+          {typeof data?.featherlessCount === 'number' && (
+            <span className="inline-flex items-center gap-1.5 text-on-surface-variant">
+              <span className="material-symbols-outlined text-body-md text-accent" aria-hidden="true">
+                auto_awesome
+              </span>
+              <span className="font-label text-label-md tabular-nums">
+                Featherless <strong className="text-on-surface">{data.featherlessCount}</strong>
+              </span>
+            </span>
+          )}
+          {typeof data?.fallbackCount === 'number' && (
+            <span className="inline-flex items-center gap-1.5" style={{ color: 'var(--dash-med-text)' }}>
+              <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                swap_horiz
+              </span>
+              <span className="font-label text-label-md tabular-nums">
+                Fallback {data.fallbackCount}
+                {data.fallbackModel ? ` (${data.fallbackModel})` : ''}
+              </span>
+            </span>
+          )}
+        </div>
+      )}
+    </article>
   );
 }

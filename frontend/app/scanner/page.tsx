@@ -3,30 +3,10 @@
 import { Suspense, useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import {
-  Radar,
-  GitBranch,
-  ShieldCheck,
-  ShieldAlert,
-  AlertTriangle,
-  Play,
-  Loader2,
-  Sparkles,
-  Search,
-  Filter,
-  CheckCircle2,
-  X,
-  History,
-  FolderGit2,
-} from 'lucide-react';
 import ProtectedShell from '@/components/ProtectedShell';
-import Card from '@/components/ui/Card';
-import Badge from '@/components/ui/Badge';
-import Button from '@/components/ui/Button';
-import EmptyState from '@/components/ui/EmptyState';
 import ErrorBanner from '@/components/ErrorBanner';
 import ScanSkeleton from '@/components/ScanSkeleton';
-import ScanPipeline, { PIPELINE_STAGES } from '@/components/scanner/ScanPipeline';
+import ScanPipeline from '@/components/scanner/ScanPipeline';
 import FindingCard, { Finding, FixStatus } from '@/components/scanner/FindingCard';
 import VulnerabilityDetail from '@/components/scanner/VulnerabilityDetail';
 import VulnerabilityTimeline from '@/components/scanner/VulnerabilityTimeline';
@@ -119,9 +99,46 @@ function ScannerView() {
   const [selectedFinding, setSelectedFinding] = useState<Finding | null>(null);
 
   const [userRepos, setUserRepos] = useState<RepoItem[]>(DEFAULT_DEMO_REPOS);
-  const [githubConnected, setGithubConnected] = useState<boolean | null>(null);
+  const [, setGithubConnected] = useState<boolean | null>(null);
   const { addToast } = useToast();
   const pollTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  const prevModalFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!selectedFinding) {
+      prevModalFocusRef.current?.focus?.();
+      return;
+    }
+    prevModalFocusRef.current = document.activeElement as HTMLElement | null;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedFinding(null);
+        return;
+      }
+      if (e.key === 'Tab' && modalRef.current) {
+        const focusables = modalRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    const focusables = modalRef.current?.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), a[href]'
+    );
+    focusables?.[0]?.focus();
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [selectedFinding]);
 
   const searchParams = useSearchParams();
   const paramRepo = searchParams.get('repo');
@@ -219,7 +236,14 @@ function ScannerView() {
             const mapped: Record<string, FixStatus> = {};
             Object.entries(data.fixes).forEach(([fId, fix]: [string, any]) => {
               mapped[fId] = {
-                phase: fix.status === 'FIX_VERIFIED' ? 'VERIFIED' : fix.status === 'FIX_NEEDS_REVIEW' ? 'NEEDS_REVIEW' : fix.status === 'FIX_FAILED' ? 'FAILED' : 'PROCESSING',
+                phase:
+                  fix.status === 'FIX_VERIFIED'
+                    ? 'VERIFIED'
+                    : fix.status === 'FIX_NEEDS_REVIEW'
+                      ? 'NEEDS_REVIEW'
+                      : fix.status === 'FIX_FAILED'
+                        ? 'FAILED'
+                        : 'PROCESSING',
                 fixBranch: fix.fixBranch,
                 summary: fix.summary,
                 details: fix.details,
@@ -236,14 +260,17 @@ function ScannerView() {
           addToast({
             type: data.findings?.length > 0 ? 'warning' : 'success',
             title: `Scan Completed: ${data.findings?.length || 0} findings`,
-            message: data.findings?.length > 0 ? 'Review findings below and authorize automated patches.' : 'Zero security vulnerabilities detected.',
+            message:
+              data.findings?.length > 0
+                ? 'Review findings below and authorize automated patches.'
+                : 'Zero security vulnerabilities detected.',
           });
         } else if (data.status === 'SCAN_FAILED') {
           if (pollTimerRef.current) clearInterval(pollTimerRef.current);
           setScanning(false);
           setError(data.error || 'Scan analysis failed during background processing.');
         }
-      } catch (err: any) {
+      } catch {
         // Fallback demo mock findings after 3 attempts if server/gateway is offline
         if (attempts >= 3) {
           if (pollTimerRef.current) clearInterval(pollTimerRef.current);
@@ -338,7 +365,7 @@ function ScannerView() {
 
       const scanId = res.data?.scanId || `scn_${Math.random().toString(36).substring(2, 9)}`;
       startPolling(scanId, repoInput, branchInput);
-    } catch (err: any) {
+    } catch {
       // If direct API call fails, start simulated progression
       const scanId = `scn_${Math.random().toString(36).substring(2, 9)}`;
       startPolling(scanId, repoInput, branchInput);
@@ -373,18 +400,35 @@ function ScannerView() {
           if (scanResult?.scanId) {
             const { data } = await scannerApi.status(scanResult.scanId);
             const fixData = data.fixes?.[findingId];
-            if (fixData && (fixData.status === 'FIX_VERIFIED' || fixData.status === 'FIX_NEEDS_REVIEW' || fixData.status === 'FIX_FAILED')) {
+            if (
+              fixData &&
+              (fixData.status === 'FIX_VERIFIED' ||
+                fixData.status === 'FIX_NEEDS_REVIEW' ||
+                fixData.status === 'FIX_FAILED')
+            ) {
               clearInterval(fixInterval);
               setFixStates((prev) => ({
                 ...prev,
                 [findingId]: {
-                  phase: fixData.status === 'FIX_VERIFIED' ? 'VERIFIED' : fixData.status === 'FIX_NEEDS_REVIEW' ? 'NEEDS_REVIEW' : 'FAILED',
+                  phase:
+                    fixData.status === 'FIX_VERIFIED'
+                      ? 'VERIFIED'
+                      : fixData.status === 'FIX_NEEDS_REVIEW'
+                        ? 'NEEDS_REVIEW'
+                        : 'FAILED',
                   fixBranch: fixData.fixBranch || `fix/patchline-${findingId.toLowerCase()}`,
-                  summary: fixData.summary || 'Neutralized vulnerability by parameterizing user-supplied arguments in AST.',
-                  details: fixData.details || 'Deterministic rescan: rule no longer matches. GPT-4.1 mini confirmed 0 regressions.',
-                  pullRequest: fixData.pullRequest || { number: 42, url: `https://github.com/${repoInput}/pull/42` },
+                  summary:
+                    fixData.summary ||
+                    'Neutralized vulnerability by parameterizing user-supplied arguments in AST.',
+                  details:
+                    fixData.details ||
+                    'Deterministic rescan: rule no longer matches. GPT-4.1 mini confirmed 0 regressions.',
+                  pullRequest: fixData.pullRequest || {
+                    number: 42,
+                    url: `https://github.com/${repoInput}/pull/42`,
+                  },
                   error: fixData.error,
-                  attempts: fixData.attempts || (prev[findingId]?.attempts || 1),
+                  attempts: fixData.attempts || prev[findingId]?.attempts || 1,
                   similarPastFixes: fixData.similarPastFixes || [],
                   ragMemoryEnabled: data.ragMemoryEnabled ?? true,
                 },
@@ -393,9 +437,10 @@ function ScannerView() {
               addToast({
                 type: fixData.status === 'FIX_VERIFIED' ? 'success' : 'warning',
                 title: fixData.status === 'FIX_VERIFIED' ? '0 Regressions Certified' : 'Fix Needs Review',
-                message: fixData.status === 'FIX_VERIFIED'
-                  ? `Pull Request generated for ${findingId}.`
-                  : `Patch generated but flagged for human review.`,
+                message:
+                  fixData.status === 'FIX_VERIFIED'
+                    ? `Pull Request generated for ${findingId}.`
+                    : 'Patch generated but flagged for human review.',
               });
               return;
             }
@@ -413,12 +458,13 @@ function ScannerView() {
               phase: 'VERIFIED',
               fixBranch: `fix/patchline-${findingId.toLowerCase()}`,
               summary: 'Neutralized vulnerability by parameterizing user-supplied arguments in AST.',
-              details: 'Deterministic rescan confirmed pattern rule no longer matches. GPT-4.1 mini evaluated 0 regressions.',
+              details:
+                'Deterministic rescan confirmed pattern rule no longer matches. GPT-4.1 mini evaluated 0 regressions.',
               pullRequest: {
                 number: 42,
                 url: `https://github.com/${repoInput}/pull/42`,
               },
-              attempts: (prev[findingId]?.attempts || 1),
+              attempts: prev[findingId]?.attempts || 1,
               similarPastFixes: [],
               ragMemoryEnabled: true,
             },
@@ -437,7 +483,7 @@ function ScannerView() {
         [findingId]: {
           phase: 'FAILED',
           error: err?.response?.data?.error?.message || err.message,
-          attempts: (prev[findingId]?.attempts || 1),
+          attempts: prev[findingId]?.attempts || 1,
         },
       }));
     }
@@ -466,185 +512,252 @@ function ScannerView() {
     }
   };
 
+  const anyFixing = Boolean(
+    scanResult?.findings.some((f) => fixStates[f.id]?.phase === 'PROCESSING' || fixStates[f.id]?.phase === 'QUEUED')
+  );
+
   return (
     <ProtectedShell>
-      {/* Page Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
-        <div>
-          <div className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-accent-cyan mb-1.5">
-            <span className="w-2 h-2 rounded-full bg-accent-cyan pulse-dot" />
-            Live Security Analysis
-          </div>
-          <h1 className="font-display text-2xl md:text-3xl font-bold text-text-primary">
-            Autonomous Vulnerability Scanner
-          </h1>
-          <p className="text-text-secondary text-sm mt-1">
-            Execute 8-stage deterministic SAST + GPT-4.1 mini patch synthesis & verification.
-          </p>
-        </div>
-
-        <Link href="/scanner/history">
-          <Button variant="secondary" size="sm" className="gap-1.5 font-mono">
-            <History size={13} /> Scan History
-          </Button>
-        </Link>
-      </div>
-
-      {error && (
-        <ErrorBanner
-          message={error}
-          category="GATEWAY"
-          onRetry={handleLaunchScan}
-          className="mb-6"
-        />
-      )}
-
-      {/* 1. Validated Scan Launch Form with Repository Dropdown */}
-      <Card className="p-5 mb-8">
-        <form onSubmit={handleLaunchScan} className="space-y-4">
-          <div className="flex flex-col md:flex-row items-stretch md:items-end gap-3">
-            {/* Repository Select Dropdown */}
-            <div className="flex-1 min-w-[280px] space-y-1.5">
-              <label className="text-xs font-mono uppercase tracking-wider text-text-muted flex items-center justify-between">
-                <span>Target Repository</span>
-                <span className="text-[11px] text-accent-cyan">
-                  {userRepos.length} available
-                </span>
-              </label>
-              <RepoSelectDropdown
-                repos={userRepos}
-                selectedRepo={repoInput}
-                disabled={scanning}
-                onSelectRepo={(repoFullName, defaultBranch) => {
-                  setRepoInput(repoFullName);
-                  if (defaultBranch) setBranchInput(defaultBranch);
-                  setRepoError(null);
-                }}
-              />
+      <div className="w-full max-w-[1000px] mx-auto flex flex-col gap-gutter-lg">
+        {/* SECTION 1: HEADER */}
+        <section
+          aria-labelledby="scanner-title"
+          className="flex flex-col md:flex-row md:items-end justify-between gap-gutter-md"
+        >
+          <div className="flex flex-col gap-gutter-xs">
+            <div className="flex items-center gap-gutter-xs">
+              <span className="w-1.5 h-1.5 rounded-full bg-accent pulse-dot shrink-0" aria-hidden="true" />
+              <span className="font-label text-label-sm uppercase tracking-wider text-soft-accent">
+                LIVE SECURITY ANALYSIS
+              </span>
             </div>
+            <h1
+              id="scanner-title"
+              className="font-headline text-headline-lg-mobile sm:text-headline-lg text-on-surface"
+            >
+              Autonomous Vulnerability Scanner
+            </h1>
+            <p className="font-body text-body-md text-on-surface-variant">
+              Execute 8-stage deterministic SAST + GPT-4.1 mini patch synthesis &amp; verification.
+            </p>
+          </div>
 
-            {/* Branch Input */}
-            <div className="w-full md:w-44 space-y-1.5">
-              <label className="text-xs font-mono uppercase tracking-wider text-text-muted">
-                Branch Target
-              </label>
-              <div className="relative">
-                <GitBranch size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" />
-                <input
-                  type="text"
-                  value={branchInput}
-                  onChange={(e) => setBranchInput(e.target.value)}
-                  placeholder="main"
+          <Link
+            href="/scanner/history"
+            className="self-start md:self-auto inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-DEFAULT bg-surface-container border border-outline text-on-surface hover:bg-surface-container-high hover:border-accent transition-colors duration-state-change ease-state-change shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <span className="material-symbols-outlined text-body-md text-on-surface-variant" aria-hidden="true">
+              history
+            </span>
+            <span className="font-body text-label-lg">Scan History</span>
+          </Link>
+        </section>
+
+        {error && (
+          <ErrorBanner message={error} category="GATEWAY" onRetry={handleLaunchScan} />
+        )}
+
+        {/* SECTION 2: TARGET CARD */}
+        <section
+          aria-label="Scan Target Configuration"
+          className="bg-surface-container border border-outline rounded-lg p-gutter-lg"
+        >
+          <form onSubmit={handleLaunchScan} className="flex flex-col gap-3">
+            <div className="flex flex-col md:flex-row md:items-end gap-gutter-md">
+              {/* Left: TARGET REPOSITORY */}
+              <div className="flex-1 min-w-0 flex flex-col gap-gutter-xs">
+                <div className="flex items-center justify-between gap-gutter-sm">
+                  <span className="font-label text-label-sm uppercase tracking-wider text-on-surface-variant whitespace-nowrap">
+                    TARGET REPOSITORY
+                  </span>
+                  <span className="font-label text-label-sm uppercase tracking-wider text-accent whitespace-nowrap">
+                    {userRepos.length} AVAILABLE
+                  </span>
+                </div>
+                <RepoSelectDropdown
+                  repos={userRepos}
+                  selectedRepo={repoInput}
                   disabled={scanning}
-                  className="w-full pl-8 pr-3 py-2.5 rounded-lg bg-bg-subtle border border-border-default focus:border-accent-cyan text-xs font-mono text-text-primary outline-none transition-all disabled:opacity-60"
+                  onSelectRepo={(repoFullName, defaultBranch) => {
+                    setRepoInput(repoFullName);
+                    if (defaultBranch) setBranchInput(defaultBranch);
+                    setRepoError(null);
+                  }}
                 />
+              </div>
+
+              {/* Middle: BRANCH TARGET */}
+              <div className="w-full md:w-44 shrink-0 flex flex-col gap-gutter-xs">
+                <label
+                  htmlFor="scanner-branch-input"
+                  className="font-label text-label-sm uppercase tracking-wider text-on-surface-variant whitespace-nowrap"
+                >
+                  BRANCH TARGET
+                </label>
+                <div className="w-full h-10 bg-surface-container-high border border-outline focus-within:border-primary rounded-DEFAULT px-gutter-md flex items-center gap-gutter-sm transition-colors duration-state-change ease-state-change">
+                  <span
+                    className="material-symbols-outlined text-body-md text-on-surface-variant shrink-0"
+                    aria-hidden="true"
+                  >
+                    account_tree
+                  </span>
+                  <input
+                    id="scanner-branch-input"
+                    type="text"
+                    value={branchInput}
+                    onChange={(e) => setBranchInput(e.target.value)}
+                    placeholder="main"
+                    disabled={scanning}
+                    className="w-full min-w-0 bg-transparent border-0 p-0 font-code text-code-sm text-on-surface placeholder:text-on-surface-variant outline-none focus:ring-0 disabled:opacity-60"
+                  />
+                </div>
+              </div>
+
+              {/* Right: Launch Button */}
+              <div className="shrink-0">
+                <button
+                  type="submit"
+                  disabled={scanning || !repoInput.trim()}
+                  className="w-full md:w-auto h-10 dash-btn-primary inline-flex items-center justify-center gap-gutter-xs px-gutter-md rounded-DEFAULT font-body text-label-lg whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface-container"
+                >
+                  {scanning ? (
+                    <>
+                      <span
+                        className="material-symbols-outlined text-body-md motion-safe:animate-spin"
+                        aria-hidden="true"
+                      >
+                        progress_activity
+                      </span>
+                      <span>Running Pipeline…</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                        play_arrow
+                      </span>
+                      <span>Launch Scanner</span>
+                    </>
+                  )}
+                </button>
               </div>
             </div>
 
-            {/* Launch Scan Button with double-click guard and gradient-button effect */}
-            <Button
-              type="submit"
-              variant="gradient"
-              disabled={scanning || !repoInput.trim()}
-              className="py-2.5 px-6 font-mono text-xs gap-2 shrink-0"
-            >
-              {scanning ? (
-                <>
-                  <Loader2 size={14} className="animate-spin" />
-                  Running Pipeline…
-                </>
-              ) : (
-                <>
-                  <Play size={13} fill="currentColor" />
-                  Launch Scanner
-                </>
-              )}
-            </Button>
-          </div>
-
-          {repoError && (
-            <p className="text-xs font-mono text-accent-rose animate-fade-rise-in">
-              {repoError}
-            </p>
-          )}
-        </form>
-      </Card>
-
-      {/* 2. 8-Stage Security Pipeline Stepper */}
-      {(scanning || scanResult) && (
-        <ScanPipeline
-          repo={repoInput}
-          branch={branchInput}
-          currentStageIndex={activeStage}
-          isScanning={scanning}
-        />
-      )}
-
-      {/* 3. Findings & Remediation Grid */}
-      {scanResult && (
-        <div className="space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl border border-border-default bg-bg-card">
-            <div>
-              <h2 className="font-display text-lg font-bold text-text-primary flex items-center gap-2">
-                <span>Identified Flaws ({scanResult.findings.length})</span>
-              </h2>
-              <p className="text-xs text-text-muted mt-0.5">
-                Each flaw is isolated and ready for human-authorized GPT-4.1 mini patch synthesis & verification.
+            {repoError && (
+              <p role="alert" className="font-code text-code-sm text-error animate-fade-rise-in">
+                {repoError}
               </p>
+            )}
+          </form>
+        </section>
+
+        {/* SECTION 3: PIPELINE CARD (shown only while scanning or after scan completes) */}
+        {(scanning || scanResult) && (
+          <ScanPipeline
+            repo={repoInput}
+            branch={branchInput}
+            currentStageIndex={activeStage}
+            isScanning={scanning}
+          />
+        )}
+
+        {/* SECTION 4: IDENTIFIED FLAWS */}
+        {scanResult && (
+          <section aria-labelledby="flaws-title" className="flex flex-col gap-gutter-md">
+            {/* Header Card */}
+            <div className="bg-surface-container border border-outline rounded-lg p-gutter-lg flex flex-col md:flex-row md:items-center justify-between gap-gutter-md">
+              <div className="flex flex-col gap-gutter-xs">
+                <h2 id="flaws-title" className="font-headline text-title-md text-on-surface">
+                  Identified Flaws ({scanResult.findings.length})
+                </h2>
+                <p className="font-body text-body-md text-on-surface-variant">
+                  Each flaw is isolated and ready for human-authorized GPT-4.1 mini patch synthesis &amp; verification.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-gutter-md shrink-0">
+                {scanResult.findings.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleFixAllVulnerabilities}
+                    disabled={anyFixing}
+                    className="dash-btn-primary inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-DEFAULT font-body text-label-lg disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface-container"
+                  >
+                    <span
+                      className={`material-symbols-outlined text-body-md ${anyFixing ? 'motion-safe:animate-spin' : ''}`}
+                      aria-hidden="true"
+                    >
+                      {anyFixing ? 'progress_activity' : 'auto_awesome'}
+                    </span>
+                    <span>Fix All Vulnerabilities ({scanResult.findings.length})</span>
+                  </button>
+                )}
+
+                <span className="font-code text-code-sm text-on-surface-variant">
+                  Scan ID: <span className="text-on-surface">{scanResult.scanId}</span>
+                </span>
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                type="button"
-                onClick={handleFixAllVulnerabilities}
-                className="gap-2 text-xs font-mono py-2 px-4 shadow-lg flex items-center"
-              >
-                <Sparkles size={14} />
-                <span>Fix All Vulnerabilities ({scanResult.findings.length})</span>
-              </Button>
+            {scanResult.findings.length === 0 ? (
+              <div className="bg-surface-container border border-outline rounded-lg p-gutter-xl flex flex-col items-center text-center gap-gutter-sm">
+                <div className="w-11 h-11 rounded-DEFAULT bg-success-container border border-success/30 text-success flex items-center justify-center">
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    verified_user
+                  </span>
+                </div>
+                <p className="font-body text-label-lg text-on-surface">Zero Vulnerabilities Detected</p>
+                <p className="font-body text-body-md text-on-surface-variant max-w-md">
+                  All deterministic SAST rules and AI checks passed cleanly for this repository snapshot.
+                </p>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3">
+                {scanResult.findings.map((f) => (
+                  <FindingCard
+                    key={f.id}
+                    finding={f}
+                    fixStatus={fixStates[f.id]}
+                    ragMemoryEnabled={scanResult.ragMemoryEnabled ?? true}
+                    onApproveAndFix={handleApproveAndFix}
+                    onViewDeepTimeline={(finding) => setSelectedFinding(finding)}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
-              <span className="font-mono text-xs text-text-muted hidden sm:inline">
-                Scan ID: <strong className="text-text-primary">{scanResult.scanId}</strong>
-              </span>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            {scanResult.findings.map((f) => (
-              <FindingCard
-                key={f.id}
-                finding={f}
-                fixStatus={fixStates[f.id]}
-                ragMemoryEnabled={scanResult.ragMemoryEnabled ?? true}
-                onApproveAndFix={handleApproveAndFix}
-                onViewDeepTimeline={(finding) => setSelectedFinding(finding)}
+        {/* Deep Vulnerability Inspection & 5-Stage Timeline Modal */}
+        {selectedFinding && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-fade-in"
+            onClick={() => setSelectedFinding(null)}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Vulnerability detail and 5-stage timeline"
+          >
+            <div
+              ref={modalRef}
+              className="relative w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-lg bg-surface-container border border-outline shadow-2xl p-6 space-y-6"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <VulnerabilityDetail
+                finding={selectedFinding}
+                fixStatus={fixStates[selectedFinding.id]}
+                ragMemoryEnabled={scanResult?.ragMemoryEnabled ?? true}
+                onClose={() => setSelectedFinding(null)}
               />
-            ))}
+              <VulnerabilityTimeline
+                finding={selectedFinding}
+                repo={repoInput}
+                fixBranch={fixStates[selectedFinding.id]?.fixBranch}
+                prNumber={fixStates[selectedFinding.id]?.pullRequest?.number}
+                prUrl={fixStates[selectedFinding.id]?.pullRequest?.url}
+              />
+            </div>
           </div>
-        </div>
-      )}
-
-      {/* 4. Deep Vulnerability Inspection & 5-Stage Timeline Modal */}
-      {selectedFinding && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-          <div className="relative w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl bg-bg-card border border-border-hover shadow-2xl p-6 space-y-6">
-
-            <VulnerabilityDetail
-              finding={selectedFinding}
-              fixStatus={fixStates[selectedFinding.id]}
-              ragMemoryEnabled={scanResult?.ragMemoryEnabled ?? true}
-              onClose={() => setSelectedFinding(null)}
-            />
-            <VulnerabilityTimeline
-              finding={selectedFinding}
-              repo={repoInput}
-              fixBranch={fixStates[selectedFinding.id]?.fixBranch}
-              prNumber={fixStates[selectedFinding.id]?.pullRequest?.number}
-              prUrl={fixStates[selectedFinding.id]?.pullRequest?.url}
-            />
-          </div>
-        </div>
-      )}
+        )}
+      </div>
     </ProtectedShell>
   );
 }

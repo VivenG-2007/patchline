@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import { BrainCircuit, Loader2, Check, Sparkles, Database } from 'lucide-react';
 
 export type SimilarPastFix = {
   similarity: number;
@@ -42,18 +41,21 @@ export default function RagMemoryTrace({
   const recalling = phase === 'QUEUED' || phase === 'PROCESSING';
   const hasSimilar = (similarPastFixes?.length ?? 0) > 0;
 
-  // Render when recalling or when fix is settled or similar past fixes are present
   if (!recalling && !settled && !hasSimilar) return null;
 
   return (
-    <div className={`text-xs rounded-xl border border-accent-purple/30 bg-bg-card/90 backdrop-blur-sm p-4 space-y-3 font-mono shadow-sm ${className}`}>
+    <div
+      className={`font-code text-code-sm rounded-md border border-outline bg-surface-container-high p-4 space-y-3 ${className}`}
+    >
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-border-default pb-2">
-        <div className="flex items-center gap-2 text-accent-purple font-semibold text-xs tracking-wider uppercase">
-          <BrainCircuit size={14} className="animate-pulse" />
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-outline pb-2">
+        <div className="flex items-center gap-2 text-soft-accent font-semibold text-label-sm tracking-wider uppercase">
+          <span className="material-symbols-outlined text-body-md text-accent animate-pulse" aria-hidden="true">
+            neurology
+          </span>
           <span>Chroma Cloud · RAG Memory Trace</span>
         </div>
-        <span className="text-[10px] px-2 py-0.5 rounded bg-accent-purple-soft text-accent-purple border border-accent-purple/20">
+        <span className="font-label text-label-sm px-2 py-0.5 rounded-sm bg-primary/15 text-soft-accent border border-primary/40">
           Vector Recall &amp; Augment
         </span>
       </div>
@@ -61,74 +63,88 @@ export default function RagMemoryTrace({
       {/* Step 1: Semantic Recall */}
       <div className="flex items-start gap-2.5">
         {recalling ? (
-          <Loader2 size={14} className="animate-spin mt-0.5 shrink-0 text-accent-cyan" />
+          <span
+            className="material-symbols-outlined text-body-md text-accent mt-0.5 shrink-0 motion-safe:animate-spin"
+            aria-hidden="true"
+          >
+            progress_activity
+          </span>
         ) : (
-          <Check size={14} className="mt-0.5 shrink-0 text-accent-emerald" />
+          <span
+            className="material-symbols-outlined text-body-md text-success mt-0.5 shrink-0"
+            aria-hidden="true"
+          >
+            check
+          </span>
         )}
         <div className="flex-1 min-w-0 space-y-1.5">
-          <div className="flex items-center gap-1.5 text-text-primary font-semibold text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 text-on-surface font-semibold">
             <span>Step 1: Semantic Vector Recall</span>
-            <span className="text-text-muted text-[10px] font-normal">(Collection: finding_memory)</span>
+            <span className="text-on-surface-variant font-normal">(Collection: finding_memory)</span>
           </div>
 
           {recalling ? (
-            <p className="text-text-muted text-xs">
+            <p className="text-on-surface-variant font-body text-body-md">
               Querying Chroma Cloud embeddings for past fixes with matching vulnerability patterns…
             </p>
           ) : hasSimilar ? (
             <div className="space-y-2 mt-1">
-              <p className="text-text-secondary text-xs">
-                Recalled <strong className="text-accent-cyan">{similarPastFixes.length} prior art match{similarPastFixes.length === 1 ? '' : 'es'}</strong> to guide patch synthesis:
+              <p className="text-on-surface-variant font-body text-body-md">
+                Recalled{' '}
+                <strong className="text-accent font-semibold">
+                  {similarPastFixes.length} prior art match{similarPastFixes.length === 1 ? '' : 'es'}
+                </strong>{' '}
+                to guide patch synthesis:
               </p>
-              <div className="space-y-2 pl-2 border-l-2 border-accent-purple/40">
+              <div className="space-y-2 pl-2 border-l-2 border-primary/50">
                 {similarPastFixes.map((item, i) => (
                   <div
                     key={i}
-                    className={`text-xs p-2 rounded-lg border space-y-1.5 ${
+                    className={`p-2.5 rounded-DEFAULT border space-y-1.5 ${
                       item.verified
-                        ? 'bg-accent-emerald-soft/10 border-accent-emerald/30'
-                        : 'bg-accent-rose-soft/10 border-accent-rose/30'
+                        ? 'bg-success-container border-success/30'
+                        : 'bg-error-container border-error/30'
                     }`}
                   >
-                    {/* Label row */}
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <span
-                        className={`text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded ${
+                        className={`font-label text-label-sm uppercase tracking-wide px-1.5 py-0.5 rounded-sm ${
                           item.verified
-                            ? 'bg-accent-emerald-soft text-accent-emerald'
-                            : 'bg-accent-rose-soft text-accent-rose'
+                            ? 'bg-success-container text-on-success-container border border-success/30'
+                            : 'bg-error-container text-on-error-container border border-error/30'
                         }`}
                       >
                         {item.verified ? '✓ Verified Successful Patch' : '✗ Failed / Unverified — Strategy Avoided'}
                       </span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-accent-cyan-soft text-accent-cyan font-bold">
+                      <span className="font-label text-label-sm px-1.5 py-0.5 rounded-sm bg-surface-container border border-outline text-accent tabular-nums">
                         {Math.round(item.similarity * 100)}% match
                       </span>
                     </div>
-                    {/* Finding title */}
-                    <div className="text-text-primary font-medium truncate">
+                    <div className="text-on-surface font-body text-label-lg truncate">
                       &ldquo;{item.title}&rdquo;
                     </div>
-                    {/* File + category */}
                     {item.file && (
-                      <div className="text-[11px] text-text-muted truncate">
-                        File: {item.file}{item.category ? ` · ${item.category}` : ''}
+                      <div className="text-on-surface-variant truncate">
+                        File: {item.file}
+                        {item.category ? ` · ${item.category}` : ''}
                       </div>
                     )}
-                    {/* Fix summary */}
                     {item.fixSummary && (
-                      <div className={`text-[11px] p-1.5 rounded border ${
-                        item.verified
-                          ? 'text-text-secondary bg-bg-card border-accent-emerald/20'
-                          : 'text-accent-rose/80 bg-bg-card border-accent-rose/20'
-                      }`}>
-                        <span className="font-semibold">{item.verified ? 'Strategy: ' : 'Failed strategy (do not repeat): '}</span>
+                      <div
+                        className={`p-2 rounded-sm border bg-surface-container ${
+                          item.verified
+                            ? 'text-on-surface-variant border-success/25'
+                            : 'text-on-error-container border-error/25'
+                        }`}
+                      >
+                        <span className="font-semibold">
+                          {item.verified ? 'Strategy: ' : 'Failed strategy (do not repeat): '}
+                        </span>
                         {item.fixSummary}
                       </div>
                     )}
-                    {/* Directive note for failed items */}
                     {!item.verified && (
-                      <div className="text-[10px] text-accent-rose/70 italic">
+                      <div className="text-on-error-container italic">
                         ⚠ AI instructed to avoid repeating this patch strategy.
                       </div>
                     )}
@@ -137,7 +153,7 @@ export default function RagMemoryTrace({
               </div>
             </div>
           ) : (
-            <p className="text-text-muted text-xs">
+            <p className="text-on-surface-variant font-body text-body-md">
               No previous occurrences in vector database — first time encountering this vulnerability signature.
             </p>
           )}
@@ -146,11 +162,20 @@ export default function RagMemoryTrace({
 
       {/* Step 2: Prompt Augmentation */}
       {(recalling || settled || hasSimilar) && (
-        <div className="flex items-start gap-2.5 pt-2 border-t border-border-default/60">
-          <Sparkles size={14} className={`mt-0.5 shrink-0 ${recalling ? 'text-accent-cyan animate-pulse' : 'text-accent-purple'}`} />
+        <div className="flex items-start gap-2.5 pt-2 border-t border-outline">
+          <span
+            className={`material-symbols-outlined text-body-md mt-0.5 shrink-0 text-accent ${
+              recalling ? 'animate-pulse' : ''
+            }`}
+            aria-hidden="true"
+          >
+            auto_awesome
+          </span>
           <div className="flex-1 min-w-0">
-            <div className="text-text-primary font-semibold text-xs">Step 2: GPT-4.1 mini Prompt Context Augmentation</div>
-            <p className="text-text-muted text-xs mt-0.5">
+            <div className="text-on-surface font-semibold">
+              Step 2: GPT-4.1 mini Prompt Context Augmentation
+            </div>
+            <p className="text-on-surface-variant font-body text-body-md mt-0.5">
               {hasSimilar
                 ? 'Synthesizer prompt injected with verified AST transformations from prior art.'
                 : 'Zero-shot high-context remediation prompt dispatched to GPT-4.1 mini engine.'}
@@ -159,16 +184,23 @@ export default function RagMemoryTrace({
         </div>
       )}
 
-      {/* Step 3: Remember (Indexing back to Chroma Cloud) */}
+      {/* Step 3: Remember */}
       {settled && (
-        <div className="flex items-start gap-2.5 pt-2 border-t border-border-default/60">
-          <Check size={14} className="mt-0.5 shrink-0 text-accent-emerald" />
+        <div className="flex items-start gap-2.5 pt-2 border-t border-outline">
+          <span
+            className="material-symbols-outlined text-body-md text-success mt-0.5 shrink-0"
+            aria-hidden="true"
+          >
+            check
+          </span>
           <div className="flex-1 min-w-0">
-            <div className="text-text-primary font-semibold text-xs flex items-center gap-1.5">
+            <div className="text-on-surface font-semibold flex items-center gap-1.5">
               <span>Step 3: Outcome Indexed to Chroma Memory</span>
-              <Database size={11} className="text-accent-cyan" />
+              <span className="material-symbols-outlined text-body-md text-accent" aria-hidden="true">
+                database
+              </span>
             </div>
-            <p className="text-text-muted text-xs mt-0.5">
+            <p className="text-on-surface-variant font-body text-body-md mt-0.5">
               Patch outcome and verification metadata embedded to Chroma Cloud for future automated recall.
             </p>
           </div>

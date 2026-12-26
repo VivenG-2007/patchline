@@ -2,8 +2,6 @@
 
 import React, { useSyncExternalStore } from 'react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
-import Card from '@/components/ui/Card';
-import { ShieldCheck } from 'lucide-react';
 
 const emptySubscribe = () => () => {};
 const getSnapshot = () => true;
@@ -17,6 +15,39 @@ interface SeverityDistributionProps {
   globalRiskScore?: number;
 }
 
+interface SeverityTooltipPayloadItem {
+  name?: string;
+  value?: number;
+  payload?: { color?: string };
+}
+
+function SeverityTooltip({
+  active,
+  payload,
+  total,
+}: {
+  active?: boolean;
+  payload?: SeverityTooltipPayloadItem[];
+  total: number;
+}) {
+  if (!active || !payload?.length || total <= 0) return null;
+  const d = payload[0];
+  const val = d.value ?? 0;
+  const pct = Math.round((val / total) * 100);
+  return (
+    <div className="bg-surface-container-high border border-outline rounded-DEFAULT px-2.5 py-1.5 font-code text-code-sm text-on-surface shadow-lg flex items-center gap-1.5 tabular-nums">
+      <span
+        className="w-2 h-2 rounded-full shrink-0"
+        style={{ backgroundColor: d.payload?.color }}
+        aria-hidden="true"
+      />
+      <span>
+        {d.name}: {val} ({pct}%)
+      </span>
+    </div>
+  );
+}
+
 export default function SeverityDistributionChart({
   critical,
   high,
@@ -28,119 +59,106 @@ export default function SeverityDistributionChart({
   const total = critical + high + medium + low;
 
   const data = [
-    { name: 'Critical', value: critical, color: '#F43F5E' },
-    { name: 'High',     value: high,     color: '#F97316' },
-    { name: 'Medium',   value: medium,   color: '#EAB308' },
-    { name: 'Low',      value: low,      color: '#22C55E' },
+    { name: 'Critical', value: critical, color: 'var(--dash-crit-dot)' },
+    { name: 'High', value: high, color: 'var(--dash-high-dot)' },
+    { name: 'Medium', value: medium, color: 'var(--dash-med-dot)' },
+    { name: 'Low', value: low, color: 'var(--dash-ok-dot)' },
   ].filter((d) => d.value > 0);
 
-  const riskColor = globalRiskScore > 60 ? '#F43F5E' : globalRiskScore > 30 ? '#EAB308' : '#22C55E';
+  const riskColor =
+    globalRiskScore > 60
+      ? 'var(--dash-crit-text)'
+      : globalRiskScore > 30
+      ? 'var(--dash-med-text)'
+      : 'var(--dash-ok-text)';
 
-  const CustomTooltip = ({ active, payload }: any) => {
-    if (!active || !payload?.length) return null;
-    const d = payload[0];
-    const pct = Math.round(((d.value as number) / total) * 100);
-    return (
-      <div style={{
-        background: 'var(--surface-elevated)',
-        border: '1px solid var(--border-strong)',
-        borderRadius: 8,
-        padding: '6px 10px',
-        fontFamily: 'var(--font-mono)',
-        fontSize: 11,
-        color: 'var(--foreground)',
-        boxShadow: 'var(--card-glow)',
-      }}>
-        <span style={{ color: d.payload.color }}>● </span>
-        <span style={{ color: 'var(--foreground)' }}>{d.name}: {d.value} ({pct}%)</span>
-      </div>
-
-    );
-  };
+  const ariaSummary = `Severity spectrum donut chart: ${critical} Critical, ${high} High, ${medium} Medium, ${low} Low. Risk index ${globalRiskScore} out of 100.`;
 
   return (
-    <Card className="p-5 flex flex-col">
-      <div className="flex items-center justify-between mb-2">
-        <div>
-          <h2 className="text-[13px] font-semibold" style={{ color: 'var(--foreground)' }}>
-            Severity Spectrum
-          </h2>
-          <p className="text-[11px]" style={{ color: 'var(--muted-2)' }}>Breakdown by CVSS risk tier</p>
+    <article className="bg-surface-container border border-outline rounded-lg p-gutter-lg flex flex-col justify-between gap-gutter-md h-full">
+      <div className="flex items-start justify-between gap-gutter-sm">
+        <div className="flex flex-col gap-1">
+          <h2 className="font-title text-title-md text-on-surface">Severity Spectrum</h2>
+          <p className="font-body text-body-md text-on-surface-variant">Breakdown by CVSS risk tier</p>
         </div>
-        <span
-          className="font-mono text-[11px] px-2 py-0.5 rounded-md"
-          style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--muted)' }}
-        >
-          {total} issues
+        <span className="font-label text-label-sm bg-surface-container-high border border-outline text-on-surface-variant px-gutter-sm py-gutter-xs rounded-full shrink-0 tabular-nums">
+          {total} {total === 1 ? 'issue' : 'issues'}
         </span>
       </div>
 
       {total === 0 ? (
-        <div className="h-52 flex flex-col items-center justify-center text-center">
-          <div className="w-12 h-12 rounded-full flex items-center justify-center mb-2"
-            style={{ background: 'rgba(34,197,94,0.10)', color: '#22C55E' }}>
-            <ShieldCheck size={22} />
+        <div className="flex-1 min-h-[200px] flex flex-col items-center justify-center text-center gap-gutter-sm">
+          <div className="w-12 h-12 rounded-lg bg-success-container border border-success/30 text-success flex items-center justify-center">
+            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+              verified_user
+            </span>
           </div>
-          <div className="text-[13px] font-medium" style={{ color: 'var(--foreground)' }}>Zero Flaws Detected</div>
-          <div className="text-[11px] mt-1" style={{ color: 'var(--muted-2)' }}>All repositories passed checks.</div>
+          <div className="font-body text-label-lg text-on-surface">Zero Flaws Detected</div>
+          <div className="font-body text-body-md text-on-surface-variant">All repositories passed checks.</div>
         </div>
       ) : !mounted ? (
         <div className="h-44 my-2 rounded-lg skeleton-obsidian" />
       ) : (
         <>
-          <div className="relative h-44 my-2">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Tooltip content={<CustomTooltip />} />
-                <Pie
-                  data={data}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={52}
-                  outerRadius={70}
-                  paddingAngle={3}
-                  dataKey="value"
-                  strokeWidth={0}
-                  animationBegin={0}
-                  animationDuration={900}
+          <div className="flex items-center justify-center py-gutter-sm">
+            <div className="relative w-44 h-44 flex items-center justify-center" role="img" aria-label={ariaSummary}>
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Tooltip content={<SeverityTooltip total={total} />} />
+                  <Pie
+                    data={data}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={52}
+                    outerRadius={70}
+                    paddingAngle={3}
+                    dataKey="value"
+                    strokeWidth={0}
+                    animationBegin={0}
+                    animationDuration={900}
+                  >
+                    {data.map((entry, i) => (
+                      <Cell key={i} fill={entry.color} />
+                    ))}
+                  </Pie>
+                </PieChart>
+              </ResponsiveContainer>
+              {/* Center label */}
+              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
+                <span className="font-label text-label-sm uppercase tracking-wider text-on-surface-variant">
+                  RISK INDEX
+                </span>
+                <span
+                  className="font-headline text-headline-lg tabular-nums leading-none mt-1 count-up"
+                  style={{ color: riskColor }}
                 >
-                  {data.map((entry, i) => (
-                    <Cell key={i} fill={entry.color} />
-                  ))}
-                </Pie>
-              </PieChart>
-            </ResponsiveContainer>
-            {/* Center label */}
-            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-              <span className="text-[9px] font-mono uppercase tracking-widest" style={{ color: 'var(--muted-2)' }}>
-                Risk Index
-              </span>
-              <span className="font-bold text-[26px] leading-none count-up" style={{ color: riskColor }}>
-                {globalRiskScore}
-              </span>
-              <span className="text-[9px] font-mono" style={{ color: 'var(--muted-2)' }}>/100</span>
+                  {globalRiskScore}
+                </span>
+                <span className="font-code text-code-sm text-on-surface-variant tabular-nums">/100</span>
+              </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5 pt-3" style={{ borderTop: '1px solid var(--border)' }}>
+          <div className="grid grid-cols-2 gap-gutter-sm">
             {data.map((item) => (
               <div
                 key={item.name}
-                className="flex items-center justify-between px-2.5 py-1.5 rounded-lg"
-                style={{ background: 'var(--surface-2)' }}
+                className="bg-surface-container-high border border-outline rounded-DEFAULT px-gutter-sm py-gutter-xs flex items-center justify-between gap-gutter-xs"
               >
-                <span className="flex items-center gap-1.5 text-[11px] font-mono" style={{ color: 'var(--muted)' }}>
-                  <span className="w-2 h-2 rounded-full" style={{ background: item.color }} />
-                  {item.name}
+                <span className="inline-flex items-center gap-1.5 min-w-0">
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: item.color }}
+                    aria-hidden="true"
+                  />
+                  <span className="font-label text-label-sm text-on-surface-variant truncate">{item.name}</span>
                 </span>
-                <span className="font-mono font-semibold text-[12px]" style={{ color: 'var(--foreground)' }}>
-                  {item.value}
-                </span>
+                <span className="font-label text-label-md text-on-surface tabular-nums">{item.value}</span>
               </div>
             ))}
           </div>
         </>
       )}
-    </Card>
+    </article>
   );
 }
