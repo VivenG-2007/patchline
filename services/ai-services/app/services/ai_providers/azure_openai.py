@@ -3,8 +3,17 @@ import httpx
 from app.config import get_settings
 from fastapi import HTTPException
 
+_aoai_http_client: httpx.AsyncClient | None = None
 
-async def chat(messages: list[dict], model: str | None = None) -> dict:
+
+def _get_aoai_client() -> httpx.AsyncClient:
+    global _aoai_http_client
+    if _aoai_http_client is None or _aoai_http_client.is_closed:
+        _aoai_http_client = httpx.AsyncClient(timeout=120.0)
+    return _aoai_http_client
+
+
+async def chat(messages: list[dict], model: str | None = None, max_output_tokens: int | None = None) -> dict:
     settings = get_settings()
 
     # Resolve API key (AZURE_OPENAI_API_KEY preferred, falls back to AI_API_KEY)
@@ -67,6 +76,8 @@ async def chat(messages: list[dict], model: str | None = None) -> dict:
     body: dict = {"model": deployment, "input": turns}
     if system_content:
         body["instructions"] = system_content
+    if max_output_tokens is not None:
+        body["max_output_tokens"] = max_output_tokens
 
     headers = {
         "Authorization": f"Bearer {api_key}",
@@ -80,8 +91,8 @@ async def chat(messages: list[dict], model: str | None = None) -> dict:
         deployment=deployment,
     )
 
-    async with httpx.AsyncClient(timeout=120) as client:
-        response = await client.post(url, headers=headers, json=body)
+    client = _get_aoai_client()
+    response = await client.post(url, headers=headers, json=body)
 
     if response.status_code >= 400:
         raise HTTPException(

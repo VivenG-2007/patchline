@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import SuccessBanner from './SuccessBanner';
+import StarBorderButton from '@/components/landing/StarBorderButton';
+import { useTheme } from '@/context/ThemeContext';
 
 interface JiraStepProps {
   githubConnected: boolean;
@@ -22,6 +24,8 @@ export default function JiraStep({
   onContinue,
 }: JiraStepProps) {
   const [connecting, setConnecting] = useState(false);
+  const { resolvedTheme } = useTheme();
+  const isLight = resolvedTheme === 'light';
 
   return (
     <div>
@@ -56,22 +60,39 @@ export default function JiraStep({
       {jiraConnected ? (
         <>
           <SuccessBanner message="Jira connected successfully." className="mb-4" />
-          <button
+          <StarBorderButton
             type="button"
             onClick={onContinue}
-            data-design-text-token="label-lg"
-            className="auth-cta-btn w-full h-11 inline-flex items-center justify-center gap-2 rounded-DEFAULT font-body font-semibold text-label-lg text-on-primary hover:brightness-110 active:scale-[0.99] transition-all duration-state-change ease-state-change cursor-pointer"
+            color="var(--landing-star-launch-color)"
+            trailColor="var(--landing-star-launch-trail)"
+            duration={4}
+            radius={8}
+            startCorner="top-right"
+            light={isLight}
+            trailLength={0.3}
+            glow={isLight ? 0.5 : 0.65}
+            className="landing-hero-primary-btn w-full h-11 inline-flex items-center justify-center gap-2 rounded-DEFAULT bg-surface-container text-on-surface border border-outline font-body font-semibold text-label-lg hover:bg-surface-container-high active:scale-[0.99] transition-all duration-state-change ease-state-change"
           >
             <span>Continue to Next Step</span>
-            <span aria-hidden="true">→</span>
-          </button>
+            <span className="material-symbols-outlined text-label-lg" aria-hidden="true">
+              arrow_forward
+            </span>
+          </StarBorderButton>
         </>
       ) : (
         <>
-          <a
+          <StarBorderButton
             id="btn-connect-jira"
             href={connectHref}
-            aria-disabled={connecting || undefined}
+            disabled={connecting}
+            color="var(--landing-star-launch-color)"
+            trailColor="var(--landing-star-launch-trail)"
+            duration={4}
+            radius={8}
+            startCorner="top-right"
+            light={isLight}
+            trailLength={0.3}
+            glow={isLight ? 0.5 : 0.65}
             onClick={(e) => {
               if (connecting) {
                 e.preventDefault();
@@ -79,8 +100,7 @@ export default function JiraStep({
               }
               setConnecting(true);
             }}
-            data-design-text-token="label-lg"
-            className={`auth-cta-btn w-full h-11 inline-flex items-center justify-center gap-2.5 rounded-DEFAULT font-body font-semibold text-label-lg text-on-primary hover:brightness-110 active:scale-[0.99] transition-all duration-state-change ease-state-change cursor-pointer ${
+            className={`landing-hero-primary-btn w-full h-11 inline-flex items-center justify-center gap-2.5 rounded-DEFAULT bg-surface-container text-on-surface border border-outline font-body font-semibold text-label-lg hover:bg-surface-container-high active:scale-[0.99] transition-all duration-state-change ease-state-change ${
               connecting ? 'opacity-70 pointer-events-none' : ''
             }`}
           >
@@ -97,7 +117,7 @@ export default function JiraStep({
                 <span>Connect Jira Cloud</span>
               </>
             )}
-          </a>
+          </StarBorderButton>
 
           <div className="mt-5 text-center">
             <button

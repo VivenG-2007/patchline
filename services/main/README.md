@@ -131,7 +131,6 @@ flowchart TD
 | Cache & Queue | Redis, BullMQ |
 | Vector Database | Pinecone |
 | Search Engine | Elasticsearch |
-| Graph Database | Neo4j |
 | Object Storage | Azure Blob Storage |
 | AI Providers | Featherless AI, GPT fallback |
 | Security Scanning | Semgrep, Gitleaks, OSV-Scanner, Trivy |
@@ -199,7 +198,6 @@ flowchart TB
     AI --> LLM[Featherless / GPT]
     AI --> VDB[(Pinecone)]
     W --> ES[(Elasticsearch)]
-    W --> N[(Neo4j)]
     W --> AZ[Azure Blob Storage]
     W --> DOCKER[Docker Sandbox]
     DOCKER --> VERIFY[Verification Engine]

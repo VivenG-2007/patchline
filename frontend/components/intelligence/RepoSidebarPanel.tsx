@@ -1,19 +1,23 @@
 'use client';
 
 import React, { useState } from 'react';
-import type { PlaceholderRepo, RepoStatus } from './mockData';
+import type { CodebaseRepo, CodebaseRepoStatus } from '@/lib/codebaseApi';
 
 interface RepoSidebarPanelProps {
-  repos: PlaceholderRepo[];
-  selectedRepo: PlaceholderRepo;
+  repos: CodebaseRepo[];
+  selectedRepo: CodebaseRepo | null;
   onSelectRepo: (repoId: string) => void;
+  onOpenAddModal: () => void;
+  onReindex: (repoId: string) => void;
+  onDelete: (repoId: string) => void;
+  busyAction?: boolean;
 }
 
 export function RepoStatusPill({
   status,
   progress,
 }: {
-  status: RepoStatus;
+  status: CodebaseRepoStatus;
   progress?: number;
 }) {
   if (status === 'ready') {
@@ -24,11 +28,11 @@ export function RepoStatusPill({
       </span>
     );
   }
-  if (status === 'indexing') {
+  if (status === 'indexing' || status === 'queued') {
     return (
       <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-primary/15 border border-primary/40 text-soft-accent font-label text-[11px] leading-4 shrink-0 tabular-nums">
-        <span className="w-1.5 h-1.5 rounded-full bg-primary" aria-hidden="true" />
-        Indexing {progress ?? 0}%
+        <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" aria-hidden="true" />
+        {status === 'queued' ? 'Queued' : `Indexing ${progress ?? 0}%`}
       </span>
     );
   }
@@ -40,7 +44,7 @@ export function RepoStatusPill({
   );
 }
 
-function RepoSourceIcon({ source }: { source: PlaceholderRepo['source'] }) {
+function RepoSourceIcon({ source }: { source: CodebaseRepo['source_type'] }) {
   if (source === 'zip') {
     return (
       <span
@@ -68,15 +72,16 @@ function PanelBody({
   repos,
   selectedRepo,
   onSelectRepo,
+  onOpenAddModal,
+  onReindex,
+  onDelete,
+  busyAction,
 }: RepoSidebarPanelProps) {
   return (
     <div className="flex flex-col gap-gutter-md">
-      {/* Header + Add repository CTA */}
       <div className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-headline text-title-md text-on-surface">
-            Repositories
-          </h2>
+          <h2 className="font-headline text-title-md text-on-surface">Repositories</h2>
           <span className="font-label text-[11px] text-on-surface-variant tabular-nums">
             {repos.length} total
           </span>
@@ -84,6 +89,7 @@ function PanelBody({
 
         <button
           type="button"
+          onClick={onOpenAddModal}
           className="dash-btn-primary w-full h-9 px-3 rounded-DEFAULT inline-flex items-center justify-center gap-2 font-body text-label-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -93,120 +99,144 @@ function PanelBody({
         </button>
       </div>
 
-      {/* Repository List */}
-      <ul aria-label="Indexed repositories" className="flex flex-col gap-2">
-        {repos.map((repo) => {
-          const isSelected = repo.id === selectedRepo.id;
-          return (
-            <li key={repo.id}>
-              <button
-                type="button"
-                onClick={() => onSelectRepo(repo.id)}
-                aria-pressed={isSelected}
-                className={`w-full text-left px-3 py-2.5 rounded-DEFAULT border flex flex-col gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                  isSelected
-                    ? 'bg-surface-container-high border-primary'
-                    : 'bg-surface border-outline hover:border-primary/50'
-                }`}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <RepoSourceIcon source={repo.source} />
-                  <span
-                    title={repo.name}
-                    className="font-code text-[12px] leading-4 text-on-surface truncate"
-                  >
-                    {repo.name}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-label text-[11px] text-on-surface-variant truncate">
-                    {repo.defaultBranch} · {repo.commitSha}
-                  </span>
-                  <RepoStatusPill status={repo.status} progress={repo.progress} />
-                </div>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      {repos.length === 0 ? (
+        <p className="font-body text-[13px] text-on-surface-variant py-2">
+          No repositories yet. Connect a GitHub repo or upload a ZIP archive to begin.
+        </p>
+      ) : (
+        <ul aria-label="Indexed repositories" className="flex flex-col gap-2 max-h-[300px] overflow-y-auto">
+          {repos.map((repo) => {
+            const isSelected = selectedRepo?.repository_id === repo.repository_id;
+            return (
+              <li key={repo.repository_id}>
+                <button
+                  type="button"
+                  onClick={() => onSelectRepo(repo.repository_id)}
+                  aria-pressed={isSelected}
+                  className={`w-full text-left px-3 py-2.5 rounded-DEFAULT border flex flex-col gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                    isSelected
+                      ? 'bg-surface-container-high border-primary'
+                      : 'bg-surface border-outline hover:border-primary/50'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <RepoSourceIcon source={repo.source_type} />
+                    <span
+                      title={repo.name}
+                      className="font-code text-[12px] leading-4 text-on-surface truncate"
+                    >
+                      {repo.name}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-label text-[11px] text-on-surface-variant truncate">
+                      {repo.default_branch}
+                      {repo.commit_sha ? ` · ${repo.commit_sha.slice(0, 7)}` : ''}
+                    </span>
+                    <RepoStatusPill status={repo.status} progress={repo.progress} />
+                  </div>
+                  {(repo.status === 'indexing' || repo.status === 'queued') && (
+                    <div className="w-full h-1.5 rounded-full bg-surface-container-high overflow-hidden">
+                      <div
+                        className="h-full bg-primary transition-all duration-300"
+                        style={{ width: `${Math.max(5, repo.progress || 0)}%` }}
+                      />
+                    </div>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
-      {/* Repository Info Block */}
-      <div className="pt-gutter-md border-t border-outline-variant flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="font-label text-label-sm uppercase text-soft-accent">
-            Repository info
-          </h3>
-          <span className="font-label text-[11px] text-on-surface-variant">
-            {selectedRepo.lastIndexed}
-          </span>
-        </div>
-
-        <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-[12px]">
-          <div className="flex flex-col gap-0.5 min-w-0">
-            <dt className="font-label text-[11px] text-on-surface-variant">Branch</dt>
-            <dd className="font-code text-on-surface truncate">{selectedRepo.defaultBranch}</dd>
-          </div>
-          <div className="flex flex-col gap-0.5 min-w-0">
-            <dt className="font-label text-[11px] text-on-surface-variant">Commit SHA</dt>
-            <dd className="font-code text-on-surface truncate">{selectedRepo.commitSha}</dd>
-          </div>
-          <div className="flex flex-col gap-0.5 min-w-0">
-            <dt className="font-label text-[11px] text-on-surface-variant">Languages</dt>
-            <dd className="font-body text-on-surface truncate">
-              {selectedRepo.languages.join(', ')}
-            </dd>
-          </div>
-          <div className="flex flex-col gap-0.5 min-w-0">
-            <dt className="font-label text-[11px] text-on-surface-variant">Framework</dt>
-            <dd className="font-body text-on-surface truncate">{selectedRepo.framework}</dd>
-          </div>
-          <div className="flex flex-col gap-0.5 min-w-0">
-            <dt className="font-label text-[11px] text-on-surface-variant">Files</dt>
-            <dd className="font-code text-on-surface tabular-nums">
-              {selectedRepo.fileCount}
-            </dd>
-          </div>
-          <div className="flex flex-col gap-0.5 min-w-0">
-            <dt className="font-label text-[11px] text-on-surface-variant">Last indexed</dt>
-            <dd className="font-body text-on-surface truncate">{selectedRepo.lastIndexed}</dd>
-          </div>
-        </dl>
-
-        <div className="grid grid-cols-2 gap-2 pt-1">
-          <button
-            type="button"
-            className="h-8 px-2.5 rounded-DEFAULT bg-surface-container-high border border-outline text-on-surface hover:border-accent inline-flex items-center justify-center gap-1.5 font-label text-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
-              refresh
+      {selectedRepo && (
+        <div className="pt-gutter-md border-t border-outline-variant flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-label text-label-sm uppercase text-soft-accent">Repository info</h3>
+            <span className="font-label text-[11px] text-on-surface-variant">
+              {selectedRepo.stage}
             </span>
-            <span>Re-index</span>
-          </button>
-          <button
-            type="button"
-            className="h-8 px-2.5 rounded-DEFAULT bg-error-container border border-error/30 text-on-error-container hover:border-error inline-flex items-center justify-center gap-1.5 font-label text-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error"
-          >
-            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
-              delete
-            </span>
-            <span>Delete</span>
-          </button>
+          </div>
+
+          {selectedRepo.error_message && (
+            <div className="rounded-DEFAULT bg-error-container border border-error/40 px-2.5 py-2 text-[11px] text-on-error-container break-words">
+              {selectedRepo.error_message}
+            </div>
+          )}
+
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-[12px]">
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <dt className="font-label text-[11px] text-on-surface-variant">Branch</dt>
+              <dd className="font-code text-on-surface truncate">{selectedRepo.default_branch}</dd>
+            </div>
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <dt className="font-label text-[11px] text-on-surface-variant">Commit</dt>
+              <dd className="font-code text-on-surface truncate">
+                {selectedRepo.commit_sha ? selectedRepo.commit_sha.slice(0, 8) : '—'}
+              </dd>
+            </div>
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <dt className="font-label text-[11px] text-on-surface-variant">Languages</dt>
+              <dd className="font-body text-on-surface truncate">
+                {selectedRepo.languages?.length ? selectedRepo.languages.join(', ') : '—'}
+              </dd>
+            </div>
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <dt className="font-label text-[11px] text-on-surface-variant">Frameworks</dt>
+              <dd className="font-body text-on-surface truncate">
+                {selectedRepo.frameworks?.length ? selectedRepo.frameworks.join(', ') : '—'}
+              </dd>
+            </div>
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <dt className="font-label text-[11px] text-on-surface-variant">Files / Chunks</dt>
+              <dd className="font-code text-on-surface tabular-nums">
+                {selectedRepo.file_count} / {selectedRepo.chunk_count}
+              </dd>
+            </div>
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <dt className="font-label text-[11px] text-on-surface-variant">Graph</dt>
+              <dd className="font-code text-on-surface tabular-nums">
+                {selectedRepo.symbol_count}n · {selectedRepo.edge_count}e
+              </dd>
+            </div>
+          </dl>
+
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            <button
+              type="button"
+              disabled={busyAction || selectedRepo.status === 'indexing'}
+              onClick={() => onReindex(selectedRepo.repository_id)}
+              className="h-8 px-2.5 rounded-DEFAULT bg-surface-container-high border border-outline text-on-surface hover:border-accent disabled:opacity-50 inline-flex items-center justify-center gap-1.5 font-label text-[12px]"
+            >
+              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                refresh
+              </span>
+              <span>Re-index</span>
+            </button>
+            <button
+              type="button"
+              disabled={busyAction}
+              onClick={() => onDelete(selectedRepo.repository_id)}
+              className="h-8 px-2.5 rounded-DEFAULT bg-error-container border border-error/30 text-on-error-container hover:border-error disabled:opacity-50 inline-flex items-center justify-center gap-1.5 font-label text-[12px]"
+            >
+              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                delete
+              </span>
+              <span>Delete</span>
+            </button>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
 
-export default function RepoSidebarPanel({
-  repos,
-  selectedRepo,
-  onSelectRepo,
-}: RepoSidebarPanelProps) {
+export default function RepoSidebarPanel(props: RepoSidebarPanelProps) {
   const [sheetOpen, setSheetOpen] = useState(false);
 
   return (
     <>
-      {/* Mobile Repository Selector Sheet (< lg, 390px) */}
       <section
         data-slot="repo-selector"
         aria-label="Repository selector"
@@ -214,31 +244,26 @@ export default function RepoSidebarPanel({
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <RepoSourceIcon source={selectedRepo.source} />
+            {props.selectedRepo && <RepoSourceIcon source={props.selectedRepo.source_type} />}
             <div className="min-w-0">
-              <p className="font-label text-[10px] uppercase text-soft-accent">
-                Active repository
-              </p>
+              <p className="font-label text-[10px] uppercase text-soft-accent">Active repository</p>
               <p className="font-code text-[12px] text-on-surface truncate">
-                {selectedRepo.name}
+                {props.selectedRepo?.name || 'None selected'}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <RepoStatusPill
-              status={selectedRepo.status}
-              progress={selectedRepo.progress}
-            />
+            {props.selectedRepo && (
+              <RepoStatusPill status={props.selectedRepo.status} progress={props.selectedRepo.progress} />
+            )}
             <button
               type="button"
               onClick={() => setSheetOpen((v) => !v)}
-              aria-expanded={sheetOpen}
-              aria-controls="mobile-repo-sheet-body"
-              className="h-8 px-2.5 rounded-DEFAULT bg-surface-container-high border border-outline text-on-surface font-label text-[11px] inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="h-8 px-2.5 rounded-DEFAULT bg-surface-container-high border border-outline text-on-surface font-label text-[11px] inline-flex items-center gap-1"
             >
               <span>{sheetOpen ? 'Close' : 'Switch'}</span>
-              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[16px]">
                 {sheetOpen ? 'expand_less' : 'expand_more'}
               </span>
             </button>
@@ -246,15 +271,11 @@ export default function RepoSidebarPanel({
         </div>
 
         {sheetOpen && (
-          <div
-            id="mobile-repo-sheet-body"
-            className="mt-3 pt-3 border-t border-outline-variant"
-          >
+          <div className="mt-3 pt-3 border-t border-outline-variant">
             <PanelBody
-              repos={repos}
-              selectedRepo={selectedRepo}
+              {...props}
               onSelectRepo={(id) => {
-                onSelectRepo(id);
+                props.onSelectRepo(id);
                 setSheetOpen(false);
               }}
             />
@@ -262,17 +283,12 @@ export default function RepoSidebarPanel({
         )}
       </section>
 
-      {/* Desktop Left Panel (280px, lg+) */}
       <aside
         data-slot="repo-selector"
         aria-label="Repositories"
-        className="hidden lg:block w-[280px] shrink-0 bg-surface-container border border-outline rounded-lg p-gutter-md self-start"
+        className="hidden lg:block w-[290px] shrink-0 bg-surface-container border border-outline rounded-lg p-gutter-md self-start"
       >
-        <PanelBody
-          repos={repos}
-          selectedRepo={selectedRepo}
-          onSelectRepo={onSelectRepo}
-        />
+        <PanelBody {...props} />
       </aside>
     </>
   );

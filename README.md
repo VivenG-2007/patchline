@@ -212,7 +212,6 @@ flowchart TB
     AI --> RAG[Pinecone RAG]
 
     WORKER --> ES[(Elasticsearch)]
-    WORKER --> NEO[(Neo4j)]
     WORKER --> AZURE[Azure Blob Storage]
 
     WORKER --> DOCKER[Docker Sandbox]
@@ -240,7 +239,6 @@ flowchart TB
 | Cache | Redis | Caching and job coordination |
 | Vector Database | Pinecone | RAG retrieval |
 | Search Engine | Elasticsearch | Security finding search |
-| Graph Database | Neo4j | Relationship analysis |
 | Object Storage | Azure Blob Storage | Scan artifacts |
 | AI Providers | Featherless AI + GPT fallback | AI inference |
 | Execution | Docker | Isolated code execution |
@@ -414,7 +412,6 @@ PatchLine follows these principles:
 | Redis | Job queues, cache and temporary coordination data |
 | Pinecone | Security documentation embeddings |
 | Elasticsearch | Searchable vulnerability findings |
-| Neo4j | Repository, dependency and vulnerability relationships |
 | Azure Blob | Reports, scan artifacts and execution outputs |
 
 Each storage system has a separate responsibility to avoid unnecessary duplication.
@@ -562,11 +559,6 @@ PINECONE_HOST=
 ELASTICSEARCH_URL=
 ELASTICSEARCH_API_KEY=
 
-# Neo4j
-NEO4J_URI=
-NEO4J_USERNAME=
-NEO4J_PASSWORD=
-
 # Azure Blob Storage
 AZURE_STORAGE_CONNECTION_STRING=
 AZURE_STORAGE_CONTAINER=
@@ -594,7 +586,6 @@ The proposed deployment model separates application services, background process
 | Redis | Redis Cloud |
 | Pinecone | Managed serverless index |
 | Elasticsearch | Elastic Cloud |
-| Neo4j | Neo4j Aura |
 | Object Storage | Azure Blob Storage |
 | Repository Integration | GitHub Apps |
 

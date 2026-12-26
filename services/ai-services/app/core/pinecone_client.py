@@ -1,15 +1,12 @@
 """
 Pinecone client for the RAG memory pipeline (app/core/memory_store.py).
 
-Pinecone's standard Python SDK client is synchronous, so every call site
-dispatches through asyncio.to_thread — this service is FastAPI/async end-to-end
-(see app/core/db.py's motor client), and a blocking network call made directly
-on the event loop would stall every other in-flight request while it waits on
-Pinecone's API.
+Targets Pinecone Python SDK v10+ (Documents API for schema-based indexes).
+Calls are dispatched through asyncio.to_thread so blocking network I/O never
+stalls FastAPI's event loop.
 
 get_index() lazily builds one process-wide Pinecone client + Index handle
-(mirrors app/core/db.py's singleton pattern) so TLS setup and index resolution
-only happen once per process, not once per request.
+so TLS setup and index resolution only happen once per process.
 """
 
 from __future__ import annotations
@@ -18,15 +15,12 @@ import asyncio
 import threading
 from typing import Any, Optional
 
-from pinecone import Pinecone, ServerlessSpec
+from pinecone import Pinecone, SchemaBuilder
 
 from app.config import get_settings
 
 _client: Optional[Pinecone] = None
 _index: Optional[Any] = None
-# Guards the singleton construction — two concurrent asyncio.to_thread calls
-# can both see _index is None before either has finished building it,
-# causing duplicate client instances and redundant control-plane lookups.
 _lock = threading.Lock()
 
 
@@ -38,7 +32,7 @@ def is_configured() -> bool:
 
 
 def get_namespace() -> str:
-    return (get_settings().pinecone_namespace or "").strip()
+    return (get_settings().pinecone_namespace or "patchline").strip()
 
 
 def _build_client() -> Pinecone:
@@ -50,12 +44,25 @@ def _build_client() -> Pinecone:
 
 
 def _index_exists(client: Pinecone, index_name: str) -> bool:
-    listed = client.list_indexes()
+    listed = client.indexes.list()
     if hasattr(listed, "names"):
         return index_name in listed.names()
     return any(
         (item.get("name") if isinstance(item, dict) else getattr(item, "name", None)) == index_name
         for item in listed
+    )
+
+
+def _build_schema(dimension: int) -> Any:
+    return (
+        SchemaBuilder()
+        .add_dense_vector_field("values", dimension=dimension, metric="cosine")
+        .add_string_field("metadata", store_text=True)
+        .add_string_field("scan_id", filterable=True)
+        .add_string_field("finding_id", filterable=True)
+        .add_string_field("owner_id", filterable=True)
+        .add_string_field("has_fix", filterable=True)
+        .build()
     )
 
 
@@ -72,7 +79,7 @@ def _get_index_sync(dimension: Optional[int] = None) -> Any:
 
         host = (settings.pinecone_host or "").strip()
         if host:
-            _index = _client.Index(host=host)
+            _index = _client.index(host=host)
             return _index
 
         index_name = (settings.pinecone_index or "").strip()
@@ -83,27 +90,27 @@ def _get_index_sync(dimension: Optional[int] = None) -> Any:
             if dimension is None:
                 raise RuntimeError(
                     f"Pinecone index '{index_name}' does not exist yet. "
-                    "Create it in the Pinecone console (metric: cosine) or let the first "
-                    "finding upsert auto-create it."
+                    "Create a schema-based index in the Pinecone console (vector field 'values', "
+                    "metric 'cosine', string field 'metadata') or let the first finding upsert auto-create it."
                 )
-            _client.create_index(
+            _client.indexes.create(
                 name=index_name,
-                dimension=dimension,
-                metric="cosine",
-                spec=ServerlessSpec(
-                    cloud=(settings.pinecone_cloud or "aws").strip(),
-                    region=(settings.pinecone_region or "us-east-1").strip(),
-                ),
+                schema=_build_schema(dimension),
+                deployment={
+                    "deployment_type": "managed",
+                    "cloud": (settings.pinecone_cloud or "aws").strip(),
+                    "region": (settings.pinecone_region or "us-east-1").strip(),
+                },
             )
 
-        _index = _client.Index(name=index_name)
+        _index = _client.index(name=index_name)
     return _index
 
 
 async def get_index(dimension: Optional[int] = None) -> Any:
     """Returns the (lazily-connected) Pinecone Index handle, optionally
-    creating a serverless cosine index on first write when `dimension` is
-    provided and PINECONE_HOST is unset."""
+    creating a schema-based managed cosine index on first write when
+    `dimension` is provided and PINECONE_HOST is unset."""
     return await asyncio.to_thread(_get_index_sync, dimension)
 
 

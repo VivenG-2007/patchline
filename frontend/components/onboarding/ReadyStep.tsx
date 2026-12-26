@@ -1,4 +1,8 @@
+'use client';
+
 import SuccessBanner from './SuccessBanner';
+import StarBorderButton from '@/components/landing/StarBorderButton';
+import { useTheme } from '@/context/ThemeContext';
 
 interface ReadyStepProps {
   githubConnected: boolean;
@@ -13,6 +17,9 @@ export default function ReadyStep({
   oauthError,
   onLaunch,
 }: ReadyStepProps) {
+  const { resolvedTheme } = useTheme();
+  const isLight = resolvedTheme === 'light';
+
   let statusSummary = 'GitHub and Jira were skipped — you can connect them anytime from settings.';
   if (githubConnected && jiraConnected) {
     statusSummary = 'GitHub is active. Jira integration is enabled.';
@@ -49,16 +56,25 @@ export default function ReadyStep({
           {statusSummary}
         </p>
 
-        <button
+        <StarBorderButton
           id="btn-launch-dashboard"
           type="button"
           onClick={onLaunch}
-          data-design-text-token="label-lg"
-          className="auth-cta-btn w-full h-11 inline-flex items-center justify-center gap-2 rounded-DEFAULT font-body font-semibold text-label-lg text-on-primary hover:brightness-110 active:scale-[0.99] transition-all duration-state-change ease-state-change cursor-pointer"
+          color="var(--landing-star-launch-color)"
+          trailColor="var(--landing-star-launch-trail)"
+          duration={4}
+          radius={8}
+          startCorner="top-right"
+          light={isLight}
+          trailLength={0.3}
+          glow={isLight ? 0.5 : 0.65}
+          className="landing-hero-primary-btn w-full h-11 inline-flex items-center justify-center gap-2 rounded-DEFAULT bg-surface-container text-on-surface border border-outline font-body font-semibold text-label-lg hover:bg-surface-container-high active:scale-[0.99] transition-all duration-state-change ease-state-change"
         >
           <span>Launch Security Dashboard</span>
-          <span aria-hidden="true">→</span>
-        </button>
+          <span className="material-symbols-outlined text-label-lg" aria-hidden="true">
+            arrow_forward
+          </span>
+        </StarBorderButton>
       </div>
     </div>
   );

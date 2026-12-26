@@ -14,7 +14,7 @@ export default function OnboardingCard({
   return (
     <section
       aria-labelledby={ariaLabelledBy}
-      className={`auth-card w-full min-h-[340px] flex flex-col justify-center rounded-lg p-7 sm:p-8 transition-all duration-surface-enter ease-surface-enter ${className}`.trim()}
+      className={`auth-card backdrop-blur-md w-full min-h-[340px] flex flex-col justify-center rounded-lg p-7 sm:p-8 transition-all duration-surface-enter ease-surface-enter hover:border-primary/50 ${className}`.trim()}
     >
       {children}
     </section>

@@ -142,7 +142,7 @@ class Settings(BaseSettings):
     # describe_index/list_indexes control-plane call.
     pinecone_api_key: Optional[str] = None
     pinecone_index: str = "finding-memory"
-    pinecone_namespace: str = ""
+    pinecone_namespace: str = "patchline"
     pinecone_host: Optional[str] = None
     pinecone_cloud: str = "aws"
     pinecone_region: str = "us-east-1"

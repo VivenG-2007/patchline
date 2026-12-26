@@ -5,7 +5,7 @@ import { jwtVerify, importSPKI } from 'jose';
 // short-circuit (fast redirect to /login for an obviously missing/expired
 // cookie) — it is NOT a substitute for each backend verifying the token
 // itself, which they all still do independently.
-const PROTECTED_PREFIXES = ['/dashboard', '/upload', '/jira', '/github', '/scanner', '/onboarding'];
+const PROTECTED_PREFIXES = ['/dashboard', '/upload', '/jira', '/github', '/scanner', '/onboarding', '/intelligence'];
 
 // Same origin lib/api.ts uses for the browser-side axios client — reused
 // here so the edge and the client agree on where auth-service lives.
@@ -108,5 +108,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/dashboard/:path*', '/upload/:path*', '/jira/:path*', '/github/:path*', '/scanner/:path*', '/onboarding/:path*'],
+  matcher: ['/dashboard/:path*', '/upload/:path*', '/jira/:path*', '/github/:path*', '/scanner/:path*', '/onboarding/:path*', '/intelligence/:path*'],
 };

@@ -3,7 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useTheme } from '@/context/ThemeContext';
-import ParticleRaysLoader from './ParticleRaysLoader';
+import CubesBackgroundLoader from '@/components/landing/CubesBackgroundLoader';
+import StarBorderButton from '@/components/landing/StarBorderButton';
 
 interface AuthShellProps {
   mode: 'login' | 'register' | 'onboarding';
@@ -31,17 +32,17 @@ export default function AuthShell({
   const themeIcon = isLight ? 'light_mode' : 'dark_mode';
 
   return (
-    <div className="auth-theme relative min-h-[100dvh] w-full overflow-x-hidden bg-surface text-on-surface font-body antialiased flex flex-col">
-      <ParticleRaysLoader />
+    <div className="landing-theme auth-theme relative min-h-[100dvh] w-full overflow-x-hidden bg-surface text-on-surface font-body antialiased flex flex-col">
+      <CubesBackgroundLoader />
 
-      {/* Top Navigation Bar */}
-      <header className="auth-header relative z-20 w-full">
+      {/* Top Navigation Bar — matches landing page Navbar */}
+      <header className="landing-header relative z-20 w-full">
         <div className="max-w-[1200px] mx-auto px-gutter-md sm:px-gutter-lg h-16 flex items-center justify-between gap-gutter-sm sm:gap-gutter-md">
           <Link
             href="/"
             className="flex items-center gap-gutter-sm shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-DEFAULT"
           >
-            <span className="auth-brand-icon inline-flex items-center justify-center w-8 h-8 rounded-full">
+            <span className="landing-brand-icon inline-flex items-center justify-center w-8 h-8 rounded-full">
               <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                 shield
               </span>
@@ -50,7 +51,7 @@ export default function AuthShell({
               <span data-design-text-token="title-md" className="font-title text-title-md text-on-surface">
                 PatchLine
               </span>
-              <span data-design-text-token="label-md" className="auth-brand-ai font-label text-label-md">
+              <span data-design-text-token="label-md" className="font-label text-label-md text-accent">
                 AI
               </span>
             </span>
@@ -58,13 +59,14 @@ export default function AuthShell({
 
           <nav aria-label="Primary" className="hidden md:flex items-center gap-gutter-xl">
             {NAV_LABELS.map((label) => (
-              <span
+              <Link
                 key={label}
+                href={`/#${label.toLowerCase()}`}
                 data-design-text-token="body-md"
-                className="auth-nav-label font-body text-body-md cursor-default select-none"
+                className="font-body text-body-md text-on-surface-variant hover:text-on-surface transition-colors duration-state-change ease-state-change"
               >
                 {label}
-              </span>
+              </Link>
             ))}
           </nav>
 
@@ -76,7 +78,7 @@ export default function AuthShell({
               type="button"
               onClick={toggleTheme}
               aria-label="Toggle theme"
-              className="auth-toggle-btn inline-flex items-center justify-center w-9 h-9 rounded-full transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-surface-container text-on-surface-variant border border-outline transition-colors duration-state-change ease-state-change hover:text-on-surface hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
             >
               <span className="material-symbols-outlined text-body-md" aria-hidden="true">
                 {themeIcon}
@@ -93,74 +95,53 @@ export default function AuthShell({
               </Link>
             )}
             {mode === 'login' && (
-              <Link
+              <StarBorderButton
                 href="/login?mode=register"
                 data-component-id="button-primary"
                 data-component-type="button"
                 data-component-variant="primary"
-                className="auth-nav-cta inline-flex items-center justify-center gap-gutter-sm px-gutter-md sm:px-gutter-lg py-gutter-sm rounded-DEFAULT bg-primary text-on-primary font-body text-label-lg transition-all duration-state-change ease-state-change hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                color="var(--landing-star-start-color)"
+                trailColor="var(--landing-star-start-trail)"
+                duration={5}
+                radius={8}
+                startCorner="bottom-left"
+                light={false}
+                trailLength={isLight ? 0.28 : 0.3}
+                glow={isLight ? 0.55 : 0.6}
+                className="landing-start-btn inline-flex items-center justify-center gap-gutter-sm px-gutter-md sm:px-gutter-lg py-gutter-sm rounded-DEFAULT font-body text-label-lg transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <span data-design-text-token="label-lg">Start Scanning</span>
-              </Link>
+              </StarBorderButton>
             )}
           </div>
         </div>
       </header>
 
       {/* Centered Auth Container Below Navbar */}
-      <main className="relative z-10 flex-1 w-full flex items-center justify-center p-4 sm:p-6">
-        <div className={`relative w-full ${maxWidthClass} md:-translate-y-6`}>
-          {/* Top-left Brand Mark + Mobile Theme Toggle */}
-          <div className="flex items-center justify-between mb-4">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-DEFAULT"
+      <main className="relative z-10 flex-1 w-full flex flex-col items-center justify-center p-4 sm:p-6">
+        <div className={`relative w-full ${maxWidthClass} md:-translate-y-4 animate-fade-rise-in`}>
+          {/* Live Status Pill — matches landing page Hero */}
+          <div className="flex justify-center mb-5">
+            <span
+              data-component-id="badge-status"
+              data-component-type="badge"
+              data-component-variant="status"
+              role="status"
+              className="landing-status-badge inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-xs rounded-full border border-outline font-label text-label-sm"
             >
-              <span className="auth-card-brand-icon inline-flex items-center justify-center w-8 h-8 rounded-full">
-                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                  shield
-                </span>
+              <span className="landing-status-dot w-2 h-2 rounded-full shrink-0" aria-hidden="true" />
+              <span data-design-text-token="label-sm">
+                {mode === 'onboarding'
+                  ? 'PatchLine Workspace Provisioning v2.0'
+                  : 'PatchLine Autonomous Remediation Engine v2.0 Live'}
               </span>
-              <span className="flex items-baseline gap-1.5">
-                <span data-design-text-token="title-md" className="font-title text-title-md font-semibold text-on-surface">
-                  PatchLine
-                </span>
-                <span data-design-text-token="label-md" className="auth-brand-ai font-label text-label-md font-medium">
-                  AI
-                </span>
-              </span>
-            </Link>
-
-            {/* Mobile-only Theme Toggle (moves to left of card on sm+) */}
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label="Toggle theme"
-              className="auth-toggle-float-btn sm:hidden inline-flex items-center justify-center w-9 h-9 rounded-full transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                {themeIcon}
-              </span>
-            </button>
+            </span>
           </div>
 
           {aboveCard}
 
-          {/* Card + Desktop Left Theme Toggle */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label="Toggle theme"
-              className="auth-toggle-float-btn hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-full transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary absolute -left-14 top-1/2 -translate-y-1/2 cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                {themeIcon}
-              </span>
-            </button>
-
-            {children}
-          </div>
+          {/* Card */}
+          <div className="relative">{children}</div>
         </div>
       </main>
     </div>

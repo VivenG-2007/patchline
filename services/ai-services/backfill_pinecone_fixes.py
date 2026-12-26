@@ -29,8 +29,13 @@ logger = get_logger()
 
 
 async def _pinecone_vector_exists(index, doc_id: str, namespace: str) -> Optional[dict]:
-    """Return existing metadata dict if the Pinecone vector exists, else None."""
-    result = await asyncio.to_thread(index.fetch, ids=[doc_id], namespace=namespace)
+    """Return existing metadata dict if the Pinecone document exists, else None."""
+    result = await asyncio.to_thread(
+        index.documents.fetch,
+        namespace=namespace,
+        ids=[doc_id],
+        include_fields=["metadata"],
+    )
     return memory_store._extract_fetch_metadata(result, doc_id)
 
 

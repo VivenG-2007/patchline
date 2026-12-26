@@ -1,39 +1,26 @@
 """
 Vector memory for the scan -> fix pipeline's "Remember" step.
 
-Context: app/core/es_client.py already gives this service full-text/keyword
-search over past findings (powers the frontend's command-K search bar). What
-it does NOT give the pipeline is semantic recall at fix-generation time —
-"has something like this been fixed before, and how" — which is what an
-agent-hub framing means by "Memory Management: vector DB retrieval". This
-module adds that.
+Uses Pinecone Python SDK v10+ Documents API (schema-based index via
+app/core/pinecone_client.py):
+  - `_id`: `{scanId}:{findingId}`
+  - `values`: dense embedding vector (cosine metric)
+  - `metadata`: JSON-encoded string holding the finding/fix fields
+  - `scan_id`, `finding_id`, `owner_id`, `has_fix`: filterable document fields
 
-  - Storage: a Pinecone index (app/core/pinecone_client.py), one vector per
-    (scanId, findingId), holding the embedding vector plus the finding's
-    title/description/category/severity/file and — once a fix is generated
-    and verified — the fix outcome, all as vector metadata. No separate
-    MongoDB collection for this: Pinecone is the source of truth for both
-    the vector and the metadata it's retrieved with.
-  - Similarity search: multi-tier Pinecone query:
-      Tier 1 — owner-scoped (ownerId + hasFix=True): best signal, same team.
-      Tier 2 — community fallback (hasFix=True only): fires when tier 1
-        returns 0 above-threshold results. Ensures the pipeline provides
-        value from the very first fix a new user generates.
-  - Minimum similarity threshold (MIN_SIMILARITY_THRESHOLD=0.35 cosine):
-    Pinecone always returns up to top_k candidates regardless of score.
-    Without this gate a 10% match would be injected as "prior art" and
-    actively mislead the fix model. Items below threshold are discarded
-    silently before the prompt is built.
-  - Degrades like es_client.py: disabled via RAG_MEMORY_ENABLED, or any
-    embedding/Pinecone failure, only logs a warning and returns [] — it can
-    never fail a scan or a fix.
+Degrades gracefully like es_client.py: if RAG_MEMORY_ENABLED is false or any
+embedding/Pinecone call fails, logs a warning and returns [] so a scan or fix
+is never blocked.
 """
 
 from __future__ import annotations
 
 import asyncio
 import datetime
+import json
 from typing import Any, Optional
+
+from pinecone import DenseVectorQuery
 
 from app.config import get_settings
 from app.core import pinecone_client
@@ -42,15 +29,7 @@ from app.services import embeddings
 
 logger = get_logger()
 
-# Minimum cosine similarity score required for a Pinecone result to be
-# included in the fix prompt. Pinecone always returns up to top_k candidates
-# regardless of score — without this gate a 10% similarity match would be
-# injected as "prior art". 0.35 is conservative; raise towards 0.6 if you see
-# noise, lower towards 0.2 if valid matches are being excluded.
 MIN_SIMILARITY_THRESHOLD = 0.35
-
-# How many raw candidates to pull per Pinecone query. Larger than the final
-# top_k so the threshold filter has a pool to work with.
 _QUERY_CANDIDATES = 8
 
 
@@ -71,25 +50,7 @@ def _embedding_text(finding: dict) -> str:
         f"file:{finding.get('file') or ''}",
     ]
     text = "\n".join(p for p in parts if p)
-    # Guard: if finding dict is entirely empty (e.g. record_fix_outcome fallback
-    # with no finding context), produce a descriptive placeholder so the vector
-    # isn't a near-zero-norm hash of an empty string.
     return text or "unknown vulnerability finding"
-
-
-def _clean_metadata(metadata: dict[str, Any]) -> dict[str, Any]:
-    """Pinecone metadata values must be str, int, float, bool, or list[str]."""
-    cleaned: dict[str, Any] = {}
-    for k, v in metadata.items():
-        if v is None:
-            continue
-        if isinstance(v, (str, int, float, bool)):
-            cleaned[k] = v
-        elif isinstance(v, list):
-            cleaned[k] = [str(item) for item in v if item is not None]
-        else:
-            cleaned[k] = str(v)
-    return cleaned
 
 
 def _get_field(obj: Any, key: str, default: Any = None) -> Any:
@@ -98,58 +59,102 @@ def _get_field(obj: Any, key: str, default: Any = None) -> Any:
     return getattr(obj, key, default)
 
 
+def _parse_metadata(raw_metadata: Any) -> dict[str, Any]:
+    """Decode the JSON string `metadata` field (or return dict directly)."""
+    if isinstance(raw_metadata, dict):
+        return dict(raw_metadata)
+    if isinstance(raw_metadata, str) and raw_metadata.strip():
+        try:
+            parsed = json.loads(raw_metadata)
+            if isinstance(parsed, dict):
+                return parsed
+        except json.JSONDecodeError:
+            pass
+    return {}
+
+
 def _extract_fetch_metadata(fetch_response: Any, doc_id: str) -> Optional[dict[str, Any]]:
-    vectors = _get_field(fetch_response, "vectors") or {}
-    if not isinstance(vectors, dict):
+    documents = _get_field(fetch_response, "documents") or {}
+    if not isinstance(documents, dict):
         return None
-    record = vectors.get(doc_id)
-    if record is None:
+    doc = documents.get(doc_id)
+    if doc is None:
         return None
-    metadata = _get_field(record, "metadata")
-    return dict(metadata) if metadata else None
+    metadata = _parse_metadata(_get_field(doc, "metadata"))
+    return metadata or {}
 
 
-def _extract_matches(query_response: Any) -> list[dict[str, Any]]:
-    raw_matches = _get_field(query_response, "matches") or []
+def _extract_matches(search_response: Any) -> list[dict[str, Any]]:
+    raw_matches = _get_field(search_response, "matches") or []
     matches: list[dict[str, Any]] = []
     for match in raw_matches:
-        metadata = _get_field(match, "metadata") or {}
+        metadata = _parse_metadata(_get_field(match, "metadata"))
         score = float(_get_field(match, "score", 0.0) or 0.0)
-        matches.append({"metadata": dict(metadata), "score": score})
+        matches.append({"metadata": metadata, "score": score})
     return matches
 
 
+def _build_document(
+    doc_id: str,
+    vector: list[float],
+    metadata: dict[str, Any],
+    scan_id: str,
+    finding_id: str,
+    owner_id: str,
+    has_fix: bool,
+) -> dict[str, Any]:
+    return {
+        "_id": doc_id,
+        "values": vector,
+        "metadata": json.dumps(metadata, ensure_ascii=False),
+        "scan_id": scan_id,
+        "finding_id": finding_id,
+        "owner_id": owner_id,
+        "has_fix": "true" if has_fix else "false",
+    }
+
+
 async def index_finding(owner_id: str, scan_id: str, repo: str, finding: dict) -> None:
-    """Best-effort: embed one finding and upsert it into the Pinecone index."""
+    """Best-effort: embed one finding and upsert it into Pinecone Documents API."""
     if not is_enabled():
         return
     finding_id = finding.get("id")
     if not finding_id:
         return
+    doc_id = _doc_id(scan_id, finding_id)
     try:
         vector = await embeddings.embed(_embedding_text(finding))
         index = await pinecone_client.get_index(dimension=len(vector))
         namespace = pinecone_client.get_namespace()
-        metadata = _clean_metadata(
-            {
-                "ownerId": owner_id,
-                "scanId": scan_id,
-                "findingId": finding_id,
-                "repo": repo,
-                "title": finding.get("title") or "",
-                "category": finding.get("category") or "",
-                "severity": finding.get("severity") or "",
-                "file": finding.get("file") or "",
-                "embeddingProvider": get_settings().embedding_provider,
-                "indexedAt": datetime.datetime.utcnow().isoformat() + "Z",
-                "hasFix": False,
-            }
-        )
+        metadata = {
+            "ownerId": owner_id,
+            "scanId": scan_id,
+            "findingId": finding_id,
+            "repo": repo,
+            "title": finding.get("title") or "",
+            "category": finding.get("category") or "",
+            "severity": finding.get("severity") or "",
+            "file": finding.get("file") or "",
+            "embeddingProvider": get_settings().embedding_provider,
+            "indexedAt": datetime.datetime.utcnow().isoformat() + "Z",
+            "hasFix": False,
+        }
         await asyncio.to_thread(
-            index.upsert,
-            vectors=[{"id": _doc_id(scan_id, finding_id), "values": vector, "metadata": metadata}],
+            index.documents.upsert,
             namespace=namespace,
+            documents=[
+                _build_document(
+                    doc_id=doc_id,
+                    vector=vector,
+                    metadata=metadata,
+                    scan_id=scan_id,
+                    finding_id=finding_id,
+                    owner_id=owner_id,
+                    has_fix=False,
+                )
+            ],
         )
+        logger.info("memory_index_finding_saved", scan_id=scan_id, finding_id=finding_id)
     except Exception as exc:  # noqa: BLE001
         logger.warning("memory_index_finding_failed", scan_id=scan_id, finding_id=finding_id, error=str(exc))
 
@@ -164,35 +169,43 @@ async def record_fix_outcome(
     owner_id: Optional[str] = None,
     repo: Optional[str] = None,
 ) -> None:
-    """Best-effort: attach the fix outcome to the finding's Pinecone vector
-    once generate_and_verify_fix finishes. If the vector was not pre-indexed,
-    upsert it directly so Pinecone memory is ALWAYS updated."""
+    """Best-effort: attach the fix outcome to the finding's Pinecone document
+    once generate_and_verify_fix finishes. If the document was not pre-indexed,
+    upsert it directly so Pinecone memory is always updated."""
     if not is_enabled():
         return
     doc_id = _doc_id(scan_id, finding_id)
     try:
         namespace = pinecone_client.get_namespace()
-        # Connect without requiring a dimension first; only embed if the vector is missing.
         index = await pinecone_client.get_index()
-        existing = await asyncio.to_thread(index.fetch, ids=[doc_id], namespace=namespace)
+        existing = await asyncio.to_thread(
+            index.documents.fetch,
+            namespace=namespace,
+            ids=[doc_id],
+            include_fields=["metadata"],
+        )
         existing_meta = _extract_fetch_metadata(existing, doc_id)
 
-        fix_fields = _clean_metadata(
-            {
-                "hasFix": True,
-                "fixSummary": summary,
-                "fixVerified": verified,
-                "fixVerificationMethod": method,
-                "fixRecordedAt": datetime.datetime.utcnow().isoformat() + "Z",
-            }
-        )
+        fix_fields = {
+            "hasFix": True,
+            "fixSummary": summary,
+            "fixVerified": verified,
+            "fixVerificationMethod": method,
+            "fixRecordedAt": datetime.datetime.utcnow().isoformat() + "Z",
+        }
 
         if existing_meta is not None:
+            merged = {**existing_meta, **fix_fields}
             await asyncio.to_thread(
-                index.update,
-                id=doc_id,
-                set_metadata=fix_fields,
+                index.documents.update,
                 namespace=namespace,
+                documents=[
+                    {
+                        "_id": doc_id,
+                        "metadata": json.dumps(merged, ensure_ascii=False),
+                        "has_fix": "true",
+                    }
+                ],
             )
             logger.info(
                 "memory_record_fix_outcome_updated",
@@ -201,27 +214,34 @@ async def record_fix_outcome(
                 verified=verified,
             )
         else:
-            # Vector missing — embed and upsert into Pinecone
             f_dict = finding or {}
             emb_text = _embedding_text(f_dict) if f_dict else summary
             vector = await embeddings.embed(emb_text)
-            metadata = _clean_metadata(
-                {
-                    "ownerId": owner_id or "",
-                    "scanId": scan_id,
-                    "findingId": finding_id,
-                    "repo": repo or "",
-                    "title": f_dict.get("title") or summary or "Vulnerability Fix",
-                    "category": f_dict.get("category") or "",
-                    "severity": f_dict.get("severity") or "",
-                    "file": f_dict.get("file") or "",
-                    **fix_fields,
-                }
-            )
+            metadata = {
+                "ownerId": owner_id or "",
+                "scanId": scan_id,
+                "findingId": finding_id,
+                "repo": repo or "",
+                "title": f_dict.get("title") or summary or "Vulnerability Fix",
+                "category": f_dict.get("category") or "",
+                "severity": f_dict.get("severity") or "",
+                "file": f_dict.get("file") or "",
+                **fix_fields,
+            }
             await asyncio.to_thread(
-                index.upsert,
-                vectors=[{"id": doc_id, "values": vector, "metadata": metadata}],
+                index.documents.upsert,
                 namespace=namespace,
+                documents=[
+                    _build_document(
+                        doc_id=doc_id,
+                        vector=vector,
+                        metadata=metadata,
+                        scan_id=scan_id,
+                        finding_id=finding_id,
+                        owner_id=owner_id or "",
+                        has_fix=True,
+                    )
+                ],
             )
             logger.info(
                 "memory_record_fix_outcome_upserted",
@@ -234,22 +254,18 @@ async def record_fix_outcome(
 
 
 def _score_results(matches: list[dict[str, Any]], source: str, top_k: int) -> list[dict[str, Any]]:
-    """Convert raw Pinecone query matches into scored, threshold-filtered items.
-    `source` is either 'owner' or 'community' — carried through to the prompt
-    so the fix model knows the provenance of each piece of prior art."""
+    """Convert raw Pinecone search matches into scored, threshold-filtered items."""
     is_mock = get_settings().embedding_provider == "mock"
     threshold = 0.0 if is_mock else MIN_SIMILARITY_THRESHOLD
     items: list[dict[str, Any]] = []
 
     for idx, match in enumerate(matches):
         metadata = match.get("metadata") or {}
-        # Only accept records that actually contain a fix outcome
         has_fix = bool(metadata.get("hasFix", False)) or bool(metadata.get("fixSummary"))
         if not has_fix:
             continue
 
         raw_sim = round(max(0.0, min(1.0, float(match.get("score", 0.0)))), 4)
-        # In mock mode, map pseudo-random score into a realistic 72%-94% match range
         if is_mock:
             similarity = round(max(0.72, min(0.96, 0.94 - (idx * 0.06))), 2)
         else:
@@ -279,14 +295,12 @@ def _score_results(matches: list[dict[str, Any]], source: str, top_k: int) -> li
 
 
 async def retrieve_similar(owner_id: str, finding: dict, top_k: int = 3) -> list[dict[str, Any]]:
-    """Semantic retrieval for the fix-generation prompt.
+    """Semantic retrieval for the fix-generation prompt via Documents API.
 
-    Three-tier fallback query strategy:
-    Tier 1 — Owner-scoped query (ownerId + hasFix)
-    Tier 2 — Community query (hasFix)
-    Tier 3 — Broad query with Python-side metadata filtering
-
-    Items below similarity threshold are discarded. Degrades safely to [] on error.
+    Queries without metadata filter predicates on schema-defined data fields
+    (Pinecone Documents API rejects `filter=` referencing schema data fields),
+    then partitions matches in Python into owner-scoped first, falling back to
+    community prior art.
     """
     if not is_enabled():
         return []
@@ -295,57 +309,42 @@ async def retrieve_similar(owner_id: str, finding: dict, top_k: int = 3) -> list
         query_vector = await embeddings.embed(_embedding_text(finding))
         index = await pinecone_client.get_index(dimension=len(query_vector))
         namespace = pinecone_client.get_namespace()
+        score_by = [DenseVectorQuery(field="values", values=query_vector)]
+        include_fields = ["metadata", "scan_id", "finding_id", "owner_id", "has_fix"]
 
-        # ── Tier 1: Owner-scoped query ─────────────────────────────────────────
+        result = await asyncio.to_thread(
+            index.documents.search,
+            namespace=namespace,
+            top_k=max(_QUERY_CANDIDATES * 3, 24),
+            score_by=score_by,
+            include_fields=include_fields,
+        )
+        all_matches = _extract_matches(result)
+
+        # ── Tier 1: Owner-scoped matches with fixes ────────────────────────────
         if owner_id:
-            for meta_filter in [
-                {"$and": [{"ownerId": {"$eq": owner_id}}, {"hasFix": {"$eq": True}}]},
-                {"ownerId": {"$eq": owner_id}},
-            ]:
-                try:
-                    result = await asyncio.to_thread(
-                        index.query,
-                        vector=query_vector,
-                        top_k=_QUERY_CANDIDATES,
-                        filter=meta_filter,
-                        include_metadata=True,
-                        namespace=namespace,
-                    )
-                    owner_items = _score_results(_extract_matches(result), source="owner", top_k=top_k)
-                    if owner_items:
-                        logger.info(
-                            "memory_retrieve_owner_scoped_success",
-                            finding_id=finding.get("id"),
-                            owner_id=owner_id,
-                            retrieved=len(owner_items),
-                        )
-                        return owner_items
-                except Exception as exc:  # noqa: BLE001
-                    logger.warning("memory_retrieve_owner_tier_error", error=str(exc))
+            owner_matches = [
+                m for m in all_matches if (m.get("metadata") or {}).get("ownerId") == owner_id
+            ]
+            owner_items = _score_results(owner_matches, source="owner", top_k=top_k)
+            if owner_items:
+                logger.info(
+                    "memory_retrieve_owner_scoped_success",
+                    finding_id=finding.get("id"),
+                    owner_id=owner_id,
+                    retrieved=len(owner_items),
+                )
+                return owner_items
 
-        # ── Tier 2/3: Community query (hasFix) and broad fallback ─────────────
-        for meta_filter in [{"hasFix": {"$eq": True}}, None]:
-            try:
-                kwargs: dict[str, Any] = {
-                    "vector": query_vector,
-                    "top_k": _QUERY_CANDIDATES,
-                    "include_metadata": True,
-                    "namespace": namespace,
-                }
-                if meta_filter is not None:
-                    kwargs["filter"] = meta_filter
-
-                result = await asyncio.to_thread(index.query, **kwargs)
-                community_items = _score_results(_extract_matches(result), source="community", top_k=top_k)
-                if community_items:
-                    logger.info(
-                        "memory_retrieve_community_fallback_success",
-                        finding_id=finding.get("id"),
-                        retrieved=len(community_items),
-                    )
-                    return community_items
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("memory_retrieve_community_tier_error", error=str(exc))
+        # ── Tier 2: Community matches with fixes ───────────────────────────────
+        community_items = _score_results(all_matches, source="community", top_k=top_k)
+        if community_items:
+            logger.info(
+                "memory_retrieve_community_fallback_success",
+                finding_id=finding.get("id"),
+                retrieved=len(community_items),
+            )
+            return community_items
 
         return []
 

@@ -15,6 +15,7 @@ const proxyRoutes = require('./routes/proxyRoutes');
 const jiraRoutes = require('./routes/jiraRoutes');
 const githubRoutes = require('./routes/githubRoutes');
 const scannerRoutes = require('./routes/scannerRoutes');
+const codebaseRoutes = require('./routes/codebaseRoutes');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -63,6 +64,7 @@ app.use('/api/proxy', proxyRoutes);
 app.use('/api/jira', jiraRoutes);
 app.use('/api/github', githubRoutes);
 app.use('/api/scanner', scannerRoutes);
+app.use('/api/codebase', codebaseRoutes);
 
 
 app.use(notFound);

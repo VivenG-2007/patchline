@@ -23,6 +23,7 @@ Two providers:
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import math
 import struct
@@ -33,6 +34,15 @@ from fastapi import HTTPException
 from app.config import get_settings
 
 MOCK_EMBEDDING_DIMENSIONS = 256
+
+_emb_http_client: httpx.AsyncClient | None = None
+
+
+def _get_http_client() -> httpx.AsyncClient:
+    global _emb_http_client
+    if _emb_http_client is None or _emb_http_client.is_closed:
+        _emb_http_client = httpx.AsyncClient(timeout=60.0)
+    return _emb_http_client
 
 
 def _mock_embed(text: str) -> list[float]:
@@ -57,6 +67,11 @@ def _mock_embed(text: str) -> list[float]:
 
 
 async def _azure_openai_embed(text: str) -> list[float]:
+    return (await _azure_openai_embed_batch([text[:8000] if text else " "]))[0]
+
+
+async def _azure_openai_embed_batch(texts: list[str]) -> list[list[float]]:
+    """Batch Azure OpenAI embeddings call with retry on transient disconnects/429s."""
     settings = get_settings()
     api_key = settings.azure_openai_api_key or settings.ai_api_key
     deployment = settings.azure_openai_embedding_deployment
@@ -69,34 +84,53 @@ async def _azure_openai_embed(text: str) -> list[float]:
                 "EMBEDDING_PROVIDER=azure_openai"
             ),
         )
-    # Strip any path suffix someone may have pasted into AZURE_OPENAI_ENDPOINT
-    # (e.g. /openai/v1/responses from the Foundry UI) — same defensive stripping
-    # as azure_openai.py so both callers are resilient to the same copy-paste mistake.
     base = settings.azure_openai_endpoint.rstrip("/")
-    for suffix in (
-        "/openai/v1/responses",
-        "/openai/v1",
-        "/openai/deployments",
-    ):
+    for suffix in ("/openai/v1/responses", "/openai/v1", "/openai/deployments"):
         if base.endswith(suffix):
             base = base[: -len(suffix)].rstrip("/")
             break
     api_version = settings.azure_openai_api_version or "2024-12-01-preview"
-    # Standard Azure OpenAI Embeddings API (different from the Foundry Responses API
-    # used by chat — embeddings use the classic deployments path + api-key header,
-    # not /openai/v1/responses + Bearer).
     url = f"{base}/openai/deployments/{deployment}/embeddings?api-version={api_version}"
 
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        resp = await client.post(
-            url,
-            headers={"api-key": api_key, "Content-Type": "application/json"},
-            json={"input": text},
-        )
-        resp.raise_for_status()
-        data = resp.json()
-    return data["data"][0]["embedding"]
+    last_exc: Exception | None = None
+    client = _get_http_client()
+    for attempt in range(4):
+        try:
+            resp = await client.post(
+                url,
+                headers={"api-key": api_key, "Content-Type": "application/json"},
+                json={"input": texts},
+            )
+            if resp.status_code in (429, 500, 502, 503, 504) and attempt < 3:
+                await asyncio.sleep(1.5 * (2**attempt))
+                continue
+            resp.raise_for_status()
+            items = sorted(resp.json()["data"], key=lambda d: d["index"])
+            return [item["embedding"] for item in items]
+        except (httpx.RemoteProtocolError, httpx.ReadTimeout, httpx.ConnectError, httpx.TransportError) as exc:
+            last_exc = exc
+            if attempt < 3:
+                await asyncio.sleep(1.5 * (2**attempt))
+                continue
+            raise
+    raise last_exc or RuntimeError("Azure OpenAI batch embedding failed")
 
+
+async def embed_batch(texts: list[str], batch_size: int = 32) -> list[list[float]]:
+    """Embed a list of texts in batches (reduces 1,400+ HTTP calls to ~45 calls)."""
+    if not texts:
+        return []
+    settings = get_settings()
+    provider = settings.embedding_provider
+    if provider == "mock":
+        return [_mock_embed(t) for t in texts]
+    if provider == "azure_openai":
+        out: list[list[float]] = []
+        for i in range(0, len(texts), batch_size):
+            batch = [t[:8000] if t else " " for t in texts[i : i + batch_size]]
+            out.extend(await _azure_openai_embed_batch(batch))
+        return out
+    raise ValueError(f"Unknown EMBEDDING_PROVIDER '{provider}'. Supported: mock, azure_openai")
 
 
 async def embed(text: str) -> list[float]:

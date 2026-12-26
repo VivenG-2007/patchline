@@ -1,20 +1,38 @@
+import json
 import sys
 import types
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-# Allow running tests even in environments where `pinecone` isn't installed yet.
-if "pinecone" not in sys.modules:
+# Allow running tests against v10 Documents API even in environments that still
+# have pinecone 5.x or no pinecone package installed yet.
+if "pinecone" not in sys.modules or not hasattr(sys.modules["pinecone"], "SchemaBuilder"):
     _fake_pinecone = types.ModuleType("pinecone")
 
-    class _FakeServerlessSpec:
-        def __init__(self, cloud: str, region: str):
-            self.cloud = cloud
-            self.region = region
+    class _FakeSchemaBuilder:
+        def __init__(self):
+            self.fields = {}
+
+        def add_dense_vector_field(self, name, dimension, metric="cosine"):
+            self.fields[name] = {"type": "dense_vector", "dimension": dimension, "metric": metric}
+            return self
+
+        def add_string_field(self, name, **kwargs):
+            self.fields[name] = {"type": "string", **kwargs}
+            return self
+
+        def build(self):
+            return self.fields
+
+    class _FakeDenseVectorQuery:
+        def __init__(self, field, values):
+            self.field = field
+            self.values = values
 
     _fake_pinecone.Pinecone = MagicMock()
-    _fake_pinecone.ServerlessSpec = _FakeServerlessSpec
+    _fake_pinecone.SchemaBuilder = _FakeSchemaBuilder
+    _fake_pinecone.DenseVectorQuery = _FakeDenseVectorQuery
     sys.modules["pinecone"] = _fake_pinecone
 
 from app.config import Settings
@@ -54,7 +72,7 @@ async def test_get_index_uses_direct_host():
     )
     mock_pc = MagicMock()
     mock_index = MagicMock()
-    mock_pc.Index.return_value = mock_index
+    mock_pc.index.return_value = mock_index
 
     with (
         patch.object(pinecone_client, "get_settings", return_value=settings),
@@ -62,11 +80,11 @@ async def test_get_index_uses_direct_host():
     ):
         idx = await pinecone_client.get_index()
         assert idx is mock_index
-        mock_pc.Index.assert_called_once_with(host="https://finding-memory-abc.svc.pinecone.io")
-        mock_pc.list_indexes.assert_not_called()
+        mock_pc.index.assert_called_once_with(host="https://finding-memory-abc.svc.pinecone.io")
+        mock_pc.indexes.list.assert_not_called()
 
 
-async def test_get_index_auto_creates_serverless_when_dimension_given():
+async def test_get_index_auto_creates_schema_index_when_dimension_given():
     settings = _make_settings(
         pinecone_api_key="pcsk_test",
         pinecone_index="finding-memory",
@@ -76,21 +94,23 @@ async def test_get_index_auto_creates_serverless_when_dimension_given():
     mock_pc = MagicMock()
     mock_listed = MagicMock()
     mock_listed.names.return_value = []
-    mock_pc.list_indexes.return_value = mock_listed
+    mock_pc.indexes.list.return_value = mock_listed
     mock_index = MagicMock()
-    mock_pc.Index.return_value = mock_index
+    mock_pc.index.return_value = mock_index
 
     with (
         patch.object(pinecone_client, "get_settings", return_value=settings),
         patch.object(pinecone_client, "Pinecone", return_value=mock_pc),
     ):
-        idx = await pinecone_client.get_index(dimension=256)
+        idx = await pinecone_client.get_index(dimension=1024)
         assert idx is mock_index
-        mock_pc.create_index.assert_called_once()
-        kwargs = mock_pc.create_index.call_args.kwargs
+        mock_pc.indexes.create.assert_called_once()
+        kwargs = mock_pc.indexes.create.call_args.kwargs
         assert kwargs["name"] == "finding-memory"
-        assert kwargs["dimension"] == 256
-        assert kwargs["metric"] == "cosine"
+        assert kwargs["schema"]["values"] == {"type": "dense_vector", "dimension": 1024, "metric": "cosine"}
+        assert kwargs["schema"]["metadata"] == {"type": "string", "store_text": True}
+        assert kwargs["schema"]["has_fix"] == {"type": "string", "filterable": True}
+        assert kwargs["deployment"] == {"deployment_type": "managed", "cloud": "aws", "region": "us-east-1"}
 
 
 async def test_get_index_raises_when_missing_and_no_dimension():
@@ -98,7 +118,7 @@ async def test_get_index_raises_when_missing_and_no_dimension():
     mock_pc = MagicMock()
     mock_listed = MagicMock()
     mock_listed.names.return_value = []
-    mock_pc.list_indexes.return_value = mock_listed
+    mock_pc.indexes.list.return_value = mock_listed
 
     with (
         patch.object(pinecone_client, "get_settings", return_value=settings),
@@ -108,11 +128,15 @@ async def test_get_index_raises_when_missing_and_no_dimension():
             await pinecone_client.get_index()
 
 
-# ── memory_store tests ────────────────────────────────────────────────────────
+# ── memory_store Documents API tests ──────────────────────────────────────────
 
 
-async def test_index_finding_upserts_vector_with_clean_metadata():
-    settings = _make_settings(rag_memory_enabled=True, pinecone_api_key="pcsk_test", pinecone_namespace="prod")
+async def test_index_finding_upserts_document_with_json_metadata():
+    settings = _make_settings(
+        rag_memory_enabled=True,
+        pinecone_api_key="pcsk_test",
+        pinecone_namespace="patchline",
+    )
     mock_index = MagicMock()
 
     with (
@@ -125,24 +149,31 @@ async def test_index_finding_upserts_vector_with_clean_metadata():
             owner_id="user-1",
             scan_id="scan-1",
             repo="org/repo",
-            finding={"id": "f-1", "title": "SQLi", "category": None, "severity": "HIGH", "file": "db.py"},
+            finding={"id": "f-1", "title": "SQLi", "category": "injection", "severity": "HIGH", "file": "db.py"},
         )
 
-    mock_index.upsert.assert_called_once()
-    kwargs = mock_index.upsert.call_args.kwargs
-    assert kwargs["namespace"] == "prod"
-    vec = kwargs["vectors"][0]
-    assert vec["id"] == "scan-1:f-1"
-    assert vec["values"] == [0.1, 0.2, 0.3]
-    assert vec["metadata"]["ownerId"] == "user-1"
-    assert vec["metadata"]["hasFix"] is False
-    assert all(v is not None for v in vec["metadata"].values())
+    mock_index.documents.upsert.assert_called_once()
+    kwargs = mock_index.documents.upsert.call_args.kwargs
+    assert kwargs["namespace"] == "patchline"
+    doc = kwargs["documents"][0]
+    assert doc["_id"] == "scan-1:f-1"
+    assert doc["values"] == [0.1, 0.2, 0.3]
+    assert doc["scan_id"] == "scan-1"
+    assert doc["finding_id"] == "f-1"
+    assert doc["owner_id"] == "user-1"
+    assert doc["has_fix"] == "false"
+    assert isinstance(doc["metadata"], str)
+    parsed = json.loads(doc["metadata"])
+    assert parsed["title"] == "SQLi"
+    assert parsed["hasFix"] is False
 
 
-async def test_record_fix_outcome_updates_existing_vector():
+async def test_record_fix_outcome_updates_existing_document():
     settings = _make_settings(rag_memory_enabled=True, pinecone_api_key="pcsk_test")
     mock_index = MagicMock()
-    mock_index.fetch.return_value = {"vectors": {"scan-1:f-1": {"metadata": {"ownerId": "user-1"}}}}
+    mock_index.documents.fetch.return_value = {
+        "documents": {"scan-1:f-1": {"metadata": json.dumps({"ownerId": "user-1", "title": "SQLi"})}}
+    }
 
     with (
         patch.object(memory_store, "get_settings", return_value=settings),
@@ -157,19 +188,24 @@ async def test_record_fix_outcome_updates_existing_vector():
             method="semgrep_rescan",
         )
 
-    mock_index.update.assert_called_once()
-    kwargs = mock_index.update.call_args.kwargs
-    assert kwargs["id"] == "scan-1:f-1"
-    assert kwargs["set_metadata"]["hasFix"] is True
-    assert kwargs["set_metadata"]["fixSummary"] == "Use parameterized queries"
-    assert kwargs["set_metadata"]["fixVerified"] is True
-    mock_index.upsert.assert_not_called()
+    mock_index.documents.update.assert_called_once()
+    kwargs = mock_index.documents.update.call_args.kwargs
+    assert kwargs["namespace"] == "patchline"
+    doc = kwargs["documents"][0]
+    assert doc["_id"] == "scan-1:f-1"
+    assert doc["has_fix"] == "true"
+    parsed = json.loads(doc["metadata"])
+    assert parsed["title"] == "SQLi"
+    assert parsed["hasFix"] is True
+    assert parsed["fixSummary"] == "Use parameterized queries"
+    assert parsed["fixVerified"] is True
+    mock_index.documents.upsert.assert_not_called()
 
 
 async def test_record_fix_outcome_upserts_when_missing():
     settings = _make_settings(rag_memory_enabled=True, pinecone_api_key="pcsk_test")
     mock_index = MagicMock()
-    mock_index.fetch.return_value = {"vectors": {}}
+    mock_index.documents.fetch.return_value = {"documents": {}}
 
     with (
         patch.object(memory_store, "get_settings", return_value=settings),
@@ -188,11 +224,13 @@ async def test_record_fix_outcome_upserts_when_missing():
             repo="org/web",
         )
 
-    mock_index.upsert.assert_called_once()
-    vec = mock_index.upsert.call_args.kwargs["vectors"][0]
-    assert vec["id"] == "scan-2:f-2"
-    assert vec["metadata"]["hasFix"] is True
-    assert vec["metadata"]["title"] == "XSS"
+    mock_index.documents.upsert.assert_called_once()
+    doc = mock_index.documents.upsert.call_args.kwargs["documents"][0]
+    assert doc["_id"] == "scan-2:f-2"
+    assert doc["has_fix"] == "true"
+    parsed = json.loads(doc["metadata"])
+    assert parsed["hasFix"] is True
+    assert parsed["title"] == "XSS"
 
 
 async def test_retrieve_similar_owner_scoped_and_threshold():
@@ -202,30 +240,35 @@ async def test_retrieve_similar_owner_scoped_and_threshold():
         pinecone_api_key="pcsk_test",
     )
     mock_index = MagicMock()
-    mock_index.query.return_value = {
+    mock_index.documents.search.return_value = {
         "matches": [
             {
                 "score": 0.88,
-                "metadata": {
-                    "scanId": "scan-1",
-                    "findingId": "f-1",
-                    "repo": "org/repo",
-                    "title": "SQL Injection",
-                    "hasFix": True,
-                    "fixSummary": "Parameterized query",
-                    "fixVerified": True,
-                },
+                "metadata": json.dumps(
+                    {
+                        "ownerId": "user-1",
+                        "scanId": "scan-1",
+                        "findingId": "f-1",
+                        "repo": "org/repo",
+                        "title": "SQL Injection",
+                        "hasFix": True,
+                        "fixSummary": "Parameterized query",
+                        "fixVerified": True,
+                    }
+                ),
             },
             {
-                "score": 0.15,  # below MIN_SIMILARITY_THRESHOLD (0.35)
-                "metadata": {
-                    "scanId": "scan-9",
-                    "findingId": "f-9",
-                    "title": "Unrelated",
-                    "hasFix": True,
-                    "fixSummary": "Something else",
-                    "fixVerified": True,
-                },
+                "score": 0.15,
+                "metadata": json.dumps(
+                    {
+                        "scanId": "scan-9",
+                        "findingId": "f-9",
+                        "title": "Unrelated",
+                        "hasFix": True,
+                        "fixSummary": "Something else",
+                        "fixVerified": True,
+                    }
+                ),
             },
         ]
     }
@@ -251,15 +294,13 @@ async def test_retrieve_similar_falls_back_to_community():
         pinecone_api_key="pcsk_test",
     )
     mock_index = MagicMock()
-    # First two calls are owner-scoped (empty), third is community (match)
-    mock_index.query.side_effect = [
-        {"matches": []},
-        {"matches": []},
-        {
-            "matches": [
-                {
-                    "score": 0.72,
-                    "metadata": {
+    mock_index.documents.search.return_value = {
+        "matches": [
+            {
+                "score": 0.72,
+                "metadata": json.dumps(
+                    {
+                        "ownerId": "other-user",
                         "scanId": "scan-comm",
                         "findingId": "f-comm",
                         "repo": "other/repo",
@@ -267,11 +308,11 @@ async def test_retrieve_similar_falls_back_to_community():
                         "hasFix": True,
                         "fixSummary": "Use subprocess list args",
                         "fixVerified": True,
-                    },
-                }
-            ]
-        },
-    ]
+                    }
+                ),
+            }
+        ]
+    }
 
     with (
         patch.object(memory_store, "get_settings", return_value=settings),

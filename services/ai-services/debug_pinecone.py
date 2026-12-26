@@ -161,59 +161,70 @@ async def test_roundtrip():
         test_vec = vector
 
     test_id = "debug_diagnostic_test_entry"
-    print(f"  Upserting test vector (id={test_id!r}) ...")
+    print(f"  Upserting test document (id={test_id!r}) ...")
     try:
-        index_handle.upsert(
-            vectors=[
+        import json
+        index_handle.documents.upsert(
+            namespace=pc_ns or "patchline",
+            documents=[
                 {
-                    "id": test_id,
+                    "_id": test_id,
                     "values": test_vec,
-                    "metadata": {
-                        "ownerId": "debug",
-                        "scanId": "debug-scan",
-                        "findingId": "debug-finding",
-                        "repo": "debug/repo",
-                        "title": "SQL Injection test",
-                        "category": "injection",
-                        "severity": "high",
-                        "file": "db.js",
-                        "hasFix": False,
-                        "embeddingProvider": emb_prov,
-                        "indexedAt": "2024-01-01T00:00:00Z",
-                    },
+                    "metadata": json.dumps(
+                        {
+                            "ownerId": "debug",
+                            "scanId": "debug-scan",
+                            "findingId": "debug-finding",
+                            "repo": "debug/repo",
+                            "title": "SQL Injection test",
+                            "category": "injection",
+                            "severity": "high",
+                            "file": "db.js",
+                            "hasFix": False,
+                            "embeddingProvider": emb_prov,
+                            "indexedAt": "2024-01-01T00:00:00Z",
+                        },
+                        ensure_ascii=False,
+                    ),
+                    "scan_id": "debug-scan",
+                    "finding_id": "debug-finding",
+                    "owner_id": "debug",
+                    "has_fix": "false",
                 }
             ],
-            namespace=pc_ns,
         )
         ok("Upsert succeeded - Pinecone write is working")
     except Exception as exc:
         fail(f"Upsert failed: {exc}")
         return
 
-    print("  Querying back ...")
+    print("  Searching back ...")
     try:
-        result = index_handle.query(
-            vector=test_vec,
+        import json
+        from pinecone import DenseVectorQuery
+        result = index_handle.documents.search(
+            namespace=pc_ns or "patchline",
             top_k=1,
-            include_metadata=True,
-            namespace=pc_ns,
+            score_by=[DenseVectorQuery(field="values", values=test_vec)],
+            include_fields=["metadata", "scan_id", "finding_id"],
         )
         matches = result.get("matches", []) if isinstance(result, dict) else getattr(result, "matches", [])
         if matches:
             top = matches[0]
-            meta = top.get("metadata", {}) if isinstance(top, dict) else getattr(top, "metadata", {})
+            raw_meta = top.get("metadata", {}) if isinstance(top, dict) else getattr(top, "metadata", {})
+            meta = json.loads(raw_meta) if isinstance(raw_meta, str) else (raw_meta or {})
             score = top.get("score", 0.0) if isinstance(top, dict) else getattr(top, "score", 0.0)
-            ok(f"Query returned: {meta.get('title')!r} (score={score:.4f})")
+            ok(f"Search returned: {meta.get('title')!r} (score={score:.4f})")
         else:
-            warn("Query returned no matches yet (Pinecone indexing is eventually consistent)")
+            warn("Search returned no matches yet (Pinecone indexing is eventually consistent)")
     except Exception as exc:
-        fail(f"Query failed: {exc}")
+        fail(f"Search failed: {exc}")
 
     try:
-        index_handle.delete(ids=[test_id], namespace=pc_ns)
-        ok("Cleaned up test vector")
+        index_handle.documents.delete(namespace=pc_ns or "patchline", ids=[test_id])
+        ok("Cleaned up test document")
     except Exception:
-        warn("Could not delete test vector - remove it manually from the Pinecone console")
+        warn("Could not delete test document - remove it manually from the Pinecone console")
 
 
 asyncio.run(test_roundtrip())

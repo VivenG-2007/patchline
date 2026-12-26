@@ -172,6 +172,8 @@ export interface StarBorderButtonProps {
   clickPulse?: boolean;
   href?: string;
   onClick?: React.MouseEventHandler<HTMLElement>;
+  type?: 'button' | 'submit' | 'reset';
+  disabled?: boolean;
   id?: string;
   className?: string;
   style?: React.CSSProperties;
@@ -195,6 +197,8 @@ export default function StarBorderButton({
   clickPulse = true,
   href,
   onClick,
+  type = 'button',
+  disabled = false,
   id,
   className = '',
   style,
@@ -578,6 +582,25 @@ export default function StarBorderButton({
   );
 
   if (href) {
+    if (/^https?:\/\//i.test(href)) {
+      return (
+        <a
+          ref={(node) => {
+            rootRef.current = node;
+          }}
+          id={id}
+          href={href}
+          onClick={onClick}
+          aria-disabled={disabled || undefined}
+          className={sharedClassName}
+          style={style}
+          {...dataProps}
+        >
+          {canvasElement}
+          {children}
+        </a>
+      );
+    }
     return (
       <Link
         ref={(node) => {
@@ -602,7 +625,8 @@ export default function StarBorderButton({
         rootRef.current = node;
       }}
       id={id}
-      type="button"
+      type={type}
+      disabled={disabled}
       onClick={onClick}
       className={sharedClassName}
       style={style}

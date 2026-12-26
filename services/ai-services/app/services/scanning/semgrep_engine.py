@@ -24,6 +24,7 @@ that fallback exists.
 """
 
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -139,11 +140,22 @@ def _run_semgrep_cli(target_dir: Path) -> Optional[dict]:
     cmd.append(".")
 
     started = time.monotonic()
+    # Non-root container users (`adduser --system`) often have HOME=/nonexistent,
+    # which causes semgrep's log/settings mkdir to fail with PermissionError.
+    # Point HOME and semgrep's log/settings paths at a writable temp directory.
+    tmp_home = tempfile.gettempdir()
+    sub_env = {
+        **os.environ,
+        "HOME": tmp_home,
+        "SEMGREP_LOG_FILE": str(Path(tmp_home) / "semgrep.log"),
+        "SEMGREP_SETTINGS_FILE": str(Path(tmp_home) / "semgrep_settings.yml"),
+    }
     try:
         proc = subprocess.run(
             cmd, capture_output=True, text=True,
             timeout=settings.semgrep_timeout_seconds, check=False,
             cwd=target_dir,
+            env=sub_env,
         )
     except subprocess.TimeoutExpired:
         logger.warning("semgrep_timed_out", timeout_seconds=settings.semgrep_timeout_seconds)

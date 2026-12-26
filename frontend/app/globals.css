@@ -1726,48 +1726,11 @@ html.light {
     background-color: var(--hist-dot-waiting);
   }
 
-  /* ── Codebase Intelligence Voice Orb & CSS Particle Effect ── */
+  /* ── Codebase Intelligence Voice Orb Static Fallback Ring (no-WebGL2 / loading) ── */
   .voice-orb-surface {
     background: var(--voice-orb-bg);
     border: 1.5px solid var(--voice-orb-rim);
     box-shadow: var(--voice-orb-glow);
-    opacity: 0.55;
-    transition: opacity 0.4s ease;
-  }
-  .voice-orb-surface.is-active {
-    opacity: 1;
-  }
-  .orb-particles {
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    overflow: hidden;
-    pointer-events: none;
-  }
-  .orb-particles i {
-    position: absolute;
-    left: var(--x);
-    top: var(--y);
-    width: var(--s);
-    height: var(--s);
-    background: var(--voice-orb-particle);
-    animation: orb-rise var(--d) linear infinite;
-    animation-delay: calc(var(--delay) * -1);
-    animation-play-state: paused;
-  }
-  .orb-particles i.orb-particle-light {
-    background: var(--voice-orb-particle-light);
-  }
-  .orb-particles i.orb-particle-twinkle {
-    animation-name: orb-rise-twinkle;
-  }
-  .voice-orb-surface.is-active .orb-particles i {
-    animation-play-state: running;
-  }
-  @media (max-width: 639px) {
-    .orb-particles i.orb-particle-desktop {
-      display: none;
-    }
   }
 
   /* ── Hover-Expand Sidebar Rail ── */
@@ -2020,10 +1983,6 @@ html.light {
     }
     .voice-orb-surface {
       transition: none;
-    }
-    .orb-particles i {
-      animation: none !important;
-      opacity: 0.6;
     }
     .sidebar-rail,
     .sidebar-label {

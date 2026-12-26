@@ -19,6 +19,7 @@ from app.core.logging import configure_logging, get_logger
 from app.core.rate_limit import limiter
 from app.errors import http_exception_handler, unhandled_exception_handler, validation_exception_handler
 from app.routers import ai, dashboard, files, health, notifications, scanner, search
+from app.codebase_intelligence.router import router as codebase_intelligence_router
 from app.services.reconciliation import run_reconciliation_loop
 
 settings = get_settings()
@@ -136,4 +137,5 @@ app.include_router(scanner.router)
 app.include_router(dashboard.router)
 app.include_router(search.router)
 app.include_router(notifications.router)
+app.include_router(codebase_intelligence_router)
 

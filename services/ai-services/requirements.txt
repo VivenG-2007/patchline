@@ -47,9 +47,10 @@ aiohttp==3.11.11
 elasticsearch[async]==8.17.0
 
 # Pinecone client (RAG memory's vector store — app/core/pinecone_client.py).
+# v10+ uses the Documents API (`index.documents.*`) for schema-based indexes.
 # Sync SDK wrapped via asyncio.to_thread; optional at runtime the same way
 # es_client.py is: no-ops if RAG_MEMORY_ENABLED is false or PINECONE_API_KEY is unset.
-pinecone==5.4.2
+pinecone>=10.0.0
 
 # SAST engine — the deterministic scanner's primary, AST-based detector
 # (app/services/scanning/semgrep_engine.py). Ships a bundled native binary
@@ -67,3 +68,7 @@ semgrep==1.60.0
 # on this service's python:3.12-slim/Debian base.
 tree-sitter==0.23.2
 tree-sitter-language-pack==0.7.2
+
+# Codebase Intelligence — Neo4j knowledge graph & PDF document extraction
+neo4j>=5.25.0
+pypdf>=5.0.0

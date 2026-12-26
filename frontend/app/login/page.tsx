@@ -8,12 +8,16 @@ import { useAuth } from '@/context/AuthContext';
 import { getConnectionStatus } from '@/lib/api';
 import { PasswordStrength } from '@/components/ui/password-strength';
 import AuthShell from '@/components/auth/AuthShell';
+import StarBorderButton from '@/components/landing/StarBorderButton';
+import { useTheme } from '@/context/ThemeContext';
 
 function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
   const isRegister = params.get('mode') === 'register';
   const { login, register, error } = useAuth();
+  const { resolvedTheme } = useTheme();
+  const isLight = resolvedTheme === 'light';
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -49,7 +53,7 @@ function LoginForm() {
     <AuthShell mode={isRegister ? 'register' : 'login'}>
       <section
         aria-labelledby="auth-heading"
-        className={`auth-card w-full rounded-lg p-7 sm:p-8 transition-all duration-surface-enter ease-surface-enter ${
+        className={`auth-card backdrop-blur-md w-full rounded-lg p-7 sm:p-8 transition-all duration-surface-enter ease-surface-enter hover:border-primary/50 ${
           error ? 'animate-shake border-error/50' : ''
         }`}
       >
@@ -201,14 +205,21 @@ function LoginForm() {
           )}
 
           <div className="pt-2">
-            <button
+            <StarBorderButton
               type="submit"
               disabled={submitting || success}
-              data-design-text-token="label-lg"
-              className={`w-full h-11 rounded-DEFAULT font-body font-semibold text-label-lg flex items-center justify-center gap-2 transition-all duration-state-change ease-state-change active:scale-[0.99] disabled:opacity-60 disabled:pointer-events-none cursor-pointer ${
+              color="var(--landing-star-launch-color)"
+              trailColor="var(--landing-star-launch-trail)"
+              duration={4}
+              radius={8}
+              startCorner="top-right"
+              light={isLight}
+              trailLength={0.3}
+              glow={isLight ? 0.5 : 0.65}
+              className={`w-full h-11 rounded-DEFAULT font-body font-semibold text-label-lg flex items-center justify-center gap-2 transition-all duration-state-change ease-state-change active:scale-[0.99] disabled:opacity-60 disabled:pointer-events-none ${
                 success
                   ? 'bg-success text-on-success animate-pulse-success focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success'
-                  : 'auth-cta-btn text-on-primary hover:brightness-110'
+                  : 'landing-hero-primary-btn bg-surface-container text-on-surface border border-outline hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
               }`}
             >
               {submitting ? (
@@ -223,12 +234,15 @@ function LoginForm() {
                   </span>
                   <span>Authenticated</span>
                 </>
-              ) : isRegister ? (
-                'Create Account & Onboard'
               ) : (
-                'Log In to Console'
+                <>
+                  <span>{isRegister ? 'Create Account & Onboard' : 'Log In to Console'}</span>
+                  <span className="material-symbols-outlined text-label-lg" aria-hidden="true">
+                    arrow_forward
+                  </span>
+                </>
               )}
-            </button>
+            </StarBorderButton>
           </div>
         </form>
 
