@@ -8,6 +8,7 @@ import { getConnectionStatus } from '@/lib/api';
 import ThemeToggle from './ThemeToggle';
 import NotificationBell from './NotificationBell';
 import CommandSearch from './CommandSearch';
+import SidebarRail from './SidebarRail';
 
 const NAV = [
   { href: '/dashboard', label: 'Dashboard', icon: 'grid_view' },
@@ -16,12 +17,14 @@ const NAV = [
   { href: '/scanner/history', label: 'Security', icon: 'verified_user' },
   { href: '/upload', label: 'AI Fixes', icon: 'auto_awesome' },
   { href: '/jira', label: 'Pipelines', icon: 'account_tree' },
+  { href: '/intelligence', label: 'Codebase Intelligence', icon: 'fork_right' },
 ];
 
 const MOBILE_NAV = [
   { href: '/dashboard', label: 'Dashboard', icon: 'grid_view' },
   { href: '/github', label: 'Repositories', icon: 'folder_open' },
   { href: '/scanner', label: 'Scans', icon: 'radar' },
+  { href: '/intelligence', label: 'Codebase Intelligence', icon: 'fork_right' },
   { href: '/upload', label: 'AI Fixes', icon: 'auto_awesome' },
   { href: '/onboarding', label: 'Settings', icon: 'settings' },
 ];
@@ -40,6 +43,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   history: 'Security',
   upload: 'AI Fixes',
   jira: 'Pipelines',
+  intelligence: 'Codebase Intelligence',
   onboarding: 'Settings',
 };
 
@@ -89,79 +93,13 @@ export default function ProtectedShell({ children }: { children: React.ReactNode
         Skip to main content
       </a>
 
-      {/* Fixed Left Sidebar (Desktop & Tablet) */}
-      <aside
-        aria-label="Primary navigation"
-        className="hidden md:flex md:fixed md:inset-y-0 md:left-0 z-30 w-14 bg-surface-container border-r border-outline flex-col items-center py-gutter-md justify-between"
-      >
-        <div className="flex flex-col items-center gap-gutter-lg w-full">
-          {/* PatchLine Logo Mark */}
-          <Link
-            href="/dashboard"
-            aria-label="PatchLine AI Home"
-            className="w-9 h-9 rounded-full bg-surface-container-high border border-primary/50 flex items-center justify-center text-accent transition-colors duration-state-change ease-state-change hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-              shield
-            </span>
-          </Link>
-
-          {/* 6 Navigation Icon Links + preserved Finish Setup link */}
-          <nav className="flex flex-col items-center gap-gutter-sm w-full px-gutter-xs">
-            {NAV.map(({ href, label, icon }) => {
-              const active = isRouteActive(pathname, href);
-              return (
-                <Link
-                  key={href}
-                  href={href}
-                  aria-label={label}
-                  aria-current={active ? 'page' : undefined}
-                  title={label}
-                  className={`w-10 h-10 rounded-DEFAULT flex items-center justify-center transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                    active
-                      ? 'bg-surface-container-high border border-primary text-accent'
-                      : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high border border-transparent'
-                  }`}
-                >
-                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                    {icon}
-                  </span>
-                </Link>
-              );
-            })}
-
-            {setupIncomplete && (
-              <Link
-                href="/onboarding"
-                aria-label="Finish Setup"
-                title="Finish Setup"
-                className="w-10 h-10 mt-1 rounded-DEFAULT border border-dashed border-medium text-medium hover:bg-surface-container-high flex items-center justify-center transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                  radio_button_checked
-                </span>
-              </Link>
-            )}
-          </nav>
-        </div>
-
-        {/* Settings pinned at bottom */}
-        <Link
-          href="/onboarding"
-          aria-label="Settings"
-          title="Settings"
-          aria-current={pathname === '/onboarding' ? 'page' : undefined}
-          className={`w-10 h-10 rounded-DEFAULT flex items-center justify-center transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-            pathname === '/onboarding'
-              ? 'bg-surface-container-high border border-primary text-accent'
-              : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high border border-transparent'
-          }`}
-        >
-          <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-            settings
-          </span>
-        </Link>
-      </aside>
+      {/* Fixed Left Sidebar (Desktop & Tablet, hover/focus expand overlay) */}
+      <SidebarRail
+        items={NAV}
+        pathname={pathname}
+        setupIncomplete={setupIncomplete}
+        isRouteActive={isRouteActive}
+      />
 
       {/* Main Shell Column (offset by 56px sidebar on md+) */}
       <div className="flex-1 flex flex-col min-w-0 md:pl-14">
@@ -232,7 +170,11 @@ export default function ProtectedShell({ children }: { children: React.ReactNode
         {/* Main Scrolling Content */}
         <main
           id="main-content"
-          className="flex-1 w-full max-w-[1180px] mx-auto px-gutter-md md:px-gutter-lg pt-gutter-lg pb-24 md:pb-gutter-xl animate-fade-in"
+          className={`flex-1 w-full mx-auto px-gutter-md md:px-gutter-lg pt-gutter-lg pb-24 md:pb-gutter-xl ${
+            pathname?.startsWith('/intelligence')
+              ? 'max-w-[1340px]'
+              : 'max-w-[1180px] animate-fade-in'
+          }`}
         >
           {children}
         </main>
